@@ -1,0 +1,264 @@
+/* Finalto Risk Dashboard — clean, functional dark theme */
+
+:root {
+  --bg: #0f1117;
+  --surface: #1a1d27;
+  --border: #2a2d3a;
+  --text: #e0e0e0;
+  --text-muted: #8b8fa3;
+  --green: #00c853;
+  --red: #ff1744;
+  --blue: #448aff;
+  --accent: #7c4dff;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  padding: 16px;
+  min-height: 100vh;
+}
+
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+header h1 {
+  font-size: 1.4rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.status {
+  font-size: 0.8rem;
+  padding: 4px 12px;
+  border-radius: 12px;
+  font-weight: 500;
+}
+
+.status.connected    { background: rgba(0,200,83,0.15); color: var(--green); }
+.status.disconnected { background: rgba(255,23,68,0.15); color: var(--red); }
+
+/* KPI row */
+.kpi-row {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.kpi-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+  text-align: center;
+}
+
+.kpi-label {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 6px;
+}
+
+.kpi-value {
+  font-size: 1.4rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.kpi-value.positive { color: var(--green); }
+.kpi-value.negative { color: var(--red); }
+
+/* Charts */
+.charts-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.chart-container {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.chart-container {
+  position: relative;
+}
+
+.chart-container h3 {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+  font-weight: 500;
+}
+
+/* TradingView-style chart areas need an explicit height */
+#chart-pnl,
+#chart-spread {
+  height: 280px;
+}
+
+/* Floating legend overlay for TV charts */
+.tv-legend {
+  position: absolute;
+  top: 36px;
+  left: 16px;
+  z-index: 10;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  display: flex;
+  gap: 16px;
+}
+
+.tv-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.tv-legend-swatch {
+  width: 10px;
+  height: 3px;
+  border-radius: 1px;
+}
+
+.tv-legend-value {
+  font-weight: 600;
+}
+
+/* Bottom grid: positions + trade feed */
+.bottom-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.table-container {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.table-container h3 {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+  font-weight: 500;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+th {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-muted);
+  font-weight: 500;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+}
+
+td {
+  padding: 5px 8px;
+  border-bottom: 1px solid rgba(42,45,58,0.5);
+}
+
+td.positive { color: var(--green); }
+td.negative { color: var(--red); }
+
+/* Trade feed */
+#trade-feed {
+  font-size: 0.78rem;
+  max-height: 300px;
+  overflow-y: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.trade-row {
+  display: grid;
+  grid-template-columns: 60px 50px 80px 40px 80px 100px;
+  gap: 8px;
+  padding: 3px 0;
+  border-bottom: 1px solid rgba(42,45,58,0.3);
+}
+
+.trade-row .buy  { color: var(--green); }
+.trade-row .sell { color: var(--red); }
+
+/* Quotes bar */
+.quotes-bar {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.quotes-bar h3 {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+  font-weight: 500;
+}
+
+#quotes-row {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.quote-tile {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 14px;
+  text-align: center;
+  min-width: 140px;
+}
+
+.quote-tile .symbol {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+.quote-tile .prices {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  font-size: 0.85rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.quote-tile .bid { color: var(--red); }
+.quote-tile .ask { color: var(--green); }
+
+/* Responsive: stack on narrow screens */
+@media (max-width: 900px) {
+  .kpi-row { grid-template-columns: repeat(3, 1fr); }
+  .charts-grid, .bottom-grid { grid-template-columns: 1fr; }
+}

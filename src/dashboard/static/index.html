@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Finalto Risk Dashboard</title>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+  <script src="https://unpkg.com/lightweight-charts@4/dist/lightweight-charts.standalone.production.js"></script>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <h1>Risk Management Dashboard</h1>
+    <div id="status" class="status disconnected">Disconnected</div>
+  </header>
+
+  <!-- KPI cards row -->
+  <section class="kpi-row">
+    <div class="kpi-card">
+      <div class="kpi-label">Total PnL</div>
+      <div class="kpi-value" id="kpi-pnl">--</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Realized PnL</div>
+      <div class="kpi-value" id="kpi-realized">--</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Unrealized PnL</div>
+      <div class="kpi-value" id="kpi-unrealized">--</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Spread Revenue</div>
+      <div class="kpi-value" id="kpi-spread">--</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Total Trades</div>
+      <div class="kpi-value" id="kpi-trades">--</div>
+    </div>
+  </section>
+
+  <!-- Charts grid -->
+  <section class="charts-grid">
+    <div class="chart-container">
+      <h3>PnL Curve</h3>
+      <div id="chart-pnl"></div>
+    </div>
+    <div class="chart-container">
+      <h3>Spread Revenue (Monetization)</h3>
+      <div id="chart-spread"></div>
+    </div>
+    <div class="chart-container">
+      <h3>Client Yield (PnL by Client)</h3>
+      <div id="chart-client-yield"></div>
+    </div>
+    <div class="chart-container">
+      <h3>PnL Attribution by Instrument</h3>
+      <div id="chart-instrument-pnl"></div>
+    </div>
+  </section>
+
+  <!-- Position table + Trade feed -->
+  <section class="bottom-grid">
+    <div class="table-container">
+      <h3>Position Summary</h3>
+      <table id="position-table">
+        <thead>
+          <tr>
+            <th>Instrument</th>
+            <th>Net Qty</th>
+            <th>Avg Entry</th>
+            <th>Mid</th>
+            <th>Unrealized</th>
+            <th>Realized</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="table-container">
+      <h3>Live Trade Feed</h3>
+      <div id="trade-feed"></div>
+    </div>
+  </section>
+
+  <!-- Live quotes bar -->
+  <section class="quotes-bar">
+    <h3>Live Quotes</h3>
+    <div id="quotes-row"></div>
+  </section>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
