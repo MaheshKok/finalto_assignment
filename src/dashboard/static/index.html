@@ -10,29 +10,29 @@
 </head>
 <body>
   <header>
-    <h1>Risk Management Dashboard</h1>
+    <h1><span>Finalto</span> Risk Dashboard</h1>
     <div id="status" class="status disconnected">Disconnected</div>
   </header>
 
   <!-- KPI cards row -->
   <section class="kpi-row">
-    <div class="kpi-card">
+    <div class="kpi-card glass-panel">
       <div class="kpi-label">Total PnL</div>
       <div class="kpi-value" id="kpi-pnl">--</div>
     </div>
-    <div class="kpi-card">
+    <div class="kpi-card glass-panel">
       <div class="kpi-label">Realized PnL</div>
       <div class="kpi-value" id="kpi-realized">--</div>
     </div>
-    <div class="kpi-card">
+    <div class="kpi-card glass-panel">
       <div class="kpi-label">Unrealized PnL</div>
       <div class="kpi-value" id="kpi-unrealized">--</div>
     </div>
-    <div class="kpi-card">
+    <div class="kpi-card glass-panel">
       <div class="kpi-label">Spread Revenue</div>
       <div class="kpi-value" id="kpi-spread">--</div>
     </div>
-    <div class="kpi-card">
+    <div class="kpi-card glass-panel">
       <div class="kpi-label">Total Trades</div>
       <div class="kpi-value" id="kpi-trades">--</div>
     </div>
@@ -40,19 +40,19 @@
 
   <!-- Charts grid -->
   <section class="charts-grid">
-    <div class="chart-container">
+    <div class="chart-container glass-panel">
       <h3>PnL Curve</h3>
       <div id="chart-pnl"></div>
     </div>
-    <div class="chart-container">
+    <div class="chart-container glass-panel">
       <h3>Spread Revenue (Monetization)</h3>
       <div id="chart-spread"></div>
     </div>
-    <div class="chart-container">
+    <div class="chart-container glass-panel">
       <h3>Client Yield (PnL by Client)</h3>
       <div id="chart-client-yield"></div>
     </div>
-    <div class="chart-container">
+    <div class="chart-container glass-panel">
       <h3>PnL Attribution by Instrument</h3>
       <div id="chart-instrument-pnl"></div>
     </div>
@@ -60,7 +60,7 @@
 
   <!-- Position table + Trade feed -->
   <section class="bottom-grid">
-    <div class="table-container">
+    <div class="table-container glass-panel">
       <h3>Position Summary</h3>
       <table id="position-table">
         <thead>
@@ -76,14 +76,14 @@
         <tbody></tbody>
       </table>
     </div>
-    <div class="table-container">
+    <div class="table-container glass-panel">
       <h3>Live Trade Feed</h3>
       <div id="trade-feed"></div>
     </div>
   </section>
 
   <!-- Live quotes bar -->
-  <section class="quotes-bar">
+  <section class="quotes-bar glass-panel">
     <h3>Live Quotes</h3>
     <div id="quotes-row"></div>
   </section>

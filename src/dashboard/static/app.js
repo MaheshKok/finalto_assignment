@@ -14,28 +14,33 @@
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
+// Finalto brand: #2ea3f2 (primary), #0ea5e9 (accent teal), #10b981 (green), #f43f5e (red)
+const BRAND = "#2ea3f2";
+const ACCENT = "#0ea5e9";
+
 const TV_CHART_OPTIONS = {
   autoSize: true,
   layout: {
-    background: { type: "solid", color: "#1a1d27" },
-    textColor: "#8b8fa3",
-    fontSize: 11,
+    background: { type: "solid", color: "transparent" },
+    textColor: "#8ba4be",
+    fontSize: 12,
+    fontFamily: "'Inter', sans-serif",
   },
   grid: {
-    vertLines: { color: "#2a2d3a" },
-    horzLines: { color: "#2a2d3a" },
+    vertLines: { color: "rgba(46,163,242,0.06)" },
+    horzLines: { color: "rgba(46,163,242,0.06)" },
   },
   crosshair: {
     mode: LightweightCharts.CrosshairMode.Normal,
-    vertLine: { labelBackgroundColor: "#2a2d3a" },
-    horzLine: { labelBackgroundColor: "#2a2d3a" },
+    vertLine: { labelBackgroundColor: BRAND },
+    horzLine: { labelBackgroundColor: BRAND },
   },
   rightPriceScale: {
-    borderColor: "#2a2d3a",
+    borderColor: "rgba(46,163,242,0.12)",
     scaleMargins: { top: 0.1, bottom: 0.1 },
   },
   timeScale: {
-    borderColor: "#2a2d3a",
+    borderColor: "rgba(46,163,242,0.12)",
     timeVisible: true,
     secondsVisible: false,
     rightOffset: 5,
@@ -43,12 +48,12 @@ const TV_CHART_OPTIONS = {
 };
 
 const PLOTLY_LAYOUT = {
-  paper_bgcolor: "#1a1d27",
-  plot_bgcolor: "#1a1d27",
-  font: { color: "#e0e0e0", size: 11 },
+  paper_bgcolor: "transparent",
+  plot_bgcolor: "transparent",
+  font: { color: "#f8fafc", size: 12, family: "'Inter', sans-serif" },
   margin: { l: 50, r: 20, t: 10, b: 40 },
-  xaxis: { gridcolor: "#2a2d3a", linecolor: "#2a2d3a" },
-  yaxis: { gridcolor: "#2a2d3a", linecolor: "#2a2d3a" },
+  xaxis: { gridcolor: "rgba(255,255,255,0.05)", linecolor: "rgba(255,255,255,0.05)" },
+  yaxis: { gridcolor: "rgba(255,255,255,0.05)", linecolor: "rgba(255,255,255,0.05)" },
   showlegend: false,
 };
 
@@ -138,7 +143,7 @@ function createLegend(container, items) {
 
     const text = document.createElement("span");
     text.textContent = label + ": ";
-    text.style.color = "#8b8fa3";
+    text.style.color = "#8ba4be";
 
     const valueEl = document.createElement("span");
     valueEl.className = "tv-legend-value";
@@ -166,18 +171,18 @@ function initPnlTvChart(pnlHistory, realizedHistory) {
   pnlChart = LightweightCharts.createChart(container, TV_CHART_OPTIONS);
 
   pnlTotalSeries = pnlChart.addAreaSeries({
-    topColor: "rgba(68, 138, 255, 0.35)",
-    bottomColor: "rgba(68, 138, 255, 0.0)",
-    lineColor: "#448aff",
+    topColor: "rgba(46, 163, 242, 0.3)",
+    bottomColor: "rgba(46, 163, 242, 0.0)",
+    lineColor: BRAND,
     lineWidth: 2,
     crosshairMarkerRadius: 4,
     priceFormat: { type: "price", precision: 2, minMove: 0.01 },
   });
 
   pnlRealizedSeries = pnlChart.addLineSeries({
-    color: "#00c853",
-    lineWidth: 1,
-    lineStyle: LightweightCharts.LineStyle.Dotted,
+    color: "#10b981",
+    lineWidth: 2,
+    lineStyle: LightweightCharts.LineStyle.Dashed,
     crosshairMarkerRadius: 3,
     priceFormat: { type: "price", precision: 2, minMove: 0.01 },
   });
@@ -192,8 +197,8 @@ function initPnlTvChart(pnlHistory, realizedHistory) {
   // Legend overlay
   const parentContainer = container.closest(".chart-container");
   const [totalEl, realEl] = createLegend(parentContainer, [
-    { label: "Total PnL", color: "#448aff" },
-    { label: "Realized", color: "#00c853" },
+    { label: "Total PnL", color: BRAND },
+    { label: "Realized", color: "#10b981" },
   ]);
 
   pnlChart.subscribeCrosshairMove((param) => {
@@ -219,9 +224,9 @@ function initSpreadTvChart(spreadHistory) {
   spreadChart = LightweightCharts.createChart(container, TV_CHART_OPTIONS);
 
   spreadSeries = spreadChart.addAreaSeries({
-    topColor: "rgba(124, 77, 255, 0.35)",
-    bottomColor: "rgba(124, 77, 255, 0.0)",
-    lineColor: "#7c4dff",
+    topColor: "rgba(14, 165, 233, 0.3)",
+    bottomColor: "rgba(14, 165, 233, 0.0)",
+    lineColor: ACCENT,
     lineWidth: 2,
     crosshairMarkerRadius: 4,
     priceFormat: { type: "price", precision: 2, minMove: 0.01 },
@@ -234,7 +239,7 @@ function initSpreadTvChart(spreadHistory) {
   // Legend overlay
   const parentContainer = container.closest(".chart-container");
   const [revenueEl] = createLegend(parentContainer, [
-    { label: "Revenue", color: "#7c4dff" },
+    { label: "Revenue", color: ACCENT },
   ]);
 
   spreadChart.subscribeCrosshairMove((param) => {
@@ -267,7 +272,7 @@ function updateSpreadTv(ts, spreadVal) {
 function initBarChart(clientPnl) {
   const ids = Object.keys(clientPnl).sort();
   const vals = ids.map(c => clientPnl[c]);
-  const colors = vals.map(v => v >= 0 ? "#00c853" : "#ff1744");
+  const colors = vals.map(v => v >= 0 ? "#10b981" : "#f43f5e");
 
   Plotly.newPlot("chart-client-yield", [
     { x: ids, y: vals, type: "bar", marker: { color: colors },
@@ -288,9 +293,9 @@ function initPieChart(instrumentPnl) {
 
   Plotly.newPlot("chart-instrument-pnl", [
     { labels, values: vals, type: "pie", hole: 0.45,
-      textinfo: "label+percent", textfont: { size: 11 },
+      textinfo: "label+percent", textfont: { size: 12, family: "'Inter', sans-serif", color: "#f8fafc" },
       hovertemplate: "%{label}<br>Abs PnL: %{value:,.2f}<extra></extra>",
-      marker: { colors: ["#448aff", "#00c853", "#ff9100", "#ff1744", "#7c4dff", "#00e5ff"] } },
+      marker: { colors: ["#2ea3f2", "#10b981", "#f59e0b", "#f43f5e", "#0ea5e9", "#06b6d4"] } },
   ], {
     ...PLOTLY_LAYOUT,
     margin: { l: 20, r: 20, t: 10, b: 20 },
@@ -300,7 +305,7 @@ function initPieChart(instrumentPnl) {
 function updateBarChart(clientPnl) {
   const ids = Object.keys(clientPnl).sort();
   const vals = ids.map(c => clientPnl[c]);
-  const colors = vals.map(v => v >= 0 ? "#00c853" : "#ff1744");
+  const colors = vals.map(v => v >= 0 ? "#10b981" : "#f43f5e");
   Plotly.restyle("chart-client-yield", {
     x: [ids], y: [vals], "marker.color": [colors],
   }, [0]);
@@ -352,6 +357,7 @@ function updateQuotes(quotes) {
   for (const [sym, q] of Object.entries(quotes).sort()) {
     const decimals = sym.includes("JPY") ? 3 : 5;
     let tile = quoteTiles[sym];
+    const currentMid = (q.bid + q.ask) / 2;
     if (!tile) {
       const el = document.createElement("div");
       el.className = "quote-tile";
@@ -360,11 +366,24 @@ function updateQuotes(quotes) {
         '<div class="prices"><span class="bid"></span><span class="ask"></span></div>';
       row.appendChild(el);
       quoteTiles[sym] = {
+        el: el,
         bidEl: el.querySelector(".bid"),
         askEl: el.querySelector(".ask"),
+        lastMid: currentMid
       };
       tile = quoteTiles[sym];
     }
+    
+    // flash up/down if mid price changed
+    if (tile.lastMid !== undefined) {
+      let diff = currentMid - tile.lastMid;
+      if (Math.abs(diff) > 0.000001) {
+        tile.el.classList.remove("flash-up", "flash-down");
+        void tile.el.offsetWidth; // trigger reflow
+        tile.el.classList.add(diff > 0 ? "flash-up" : "flash-down");
+      }
+    }
+    tile.lastMid = currentMid;
     tile.bidEl.textContent = q.bid.toFixed(decimals);
     tile.askEl.textContent = q.ask.toFixed(decimals);
   }
@@ -400,7 +419,7 @@ function appendTradeRow(feed, t, prepend) {
 
   const cls = t.side === "BUY" ? "buy" : "sell";
   const div = document.createElement("div");
-  div.className = "trade-row";
+  div.className = "trade-row" + (prepend ? " new-trade" : "");
   div.innerHTML =
     "<span>" + epochToTime(t.ts) + "</span>" +
     "<span>" + t.client + "</span>" +
@@ -411,6 +430,8 @@ function appendTradeRow(feed, t, prepend) {
 
   if (prepend) {
     feed.insertBefore(div, feed.firstChild);
+    // Remove class after animation
+    setTimeout(() => { div.classList.remove("new-trade"); }, 1000);
   } else {
     feed.appendChild(div);
   }

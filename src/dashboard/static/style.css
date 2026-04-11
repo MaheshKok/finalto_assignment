@@ -1,264 +1,496 @@
-/* Finalto Risk Dashboard — clean, functional dark theme */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 
+/* =====================================================================
+   Design System: Coinbase-inspired layout + Finalto brand colors
+   - Coinbase layout: 8px grid, pill badges, tight headings, minimal shadow
+   - Finalto palette: #2ea3f2 primary, deep navy surfaces
+   ===================================================================== */
 :root {
-  --bg: #0f1117;
-  --surface: #1a1d27;
-  --border: #2a2d3a;
-  --text: #e0e0e0;
-  --text-muted: #8b8fa3;
-  --green: #00c853;
-  --red: #ff1744;
-  --blue: #448aff;
-  --accent: #7c4dff;
+  /* Finalto brand */
+  --brand: #2ea3f2;
+  --brand-dim: rgba(46, 163, 242, 0.12);
+  --brand-glow: rgba(46, 163, 242, 0.25);
+  --brand-hover: #5ab8f5;
+  --accent: #0ea5e9;
+  --accent-dim: rgba(14, 165, 233, 0.12);
+
+  /* Surfaces — Coinbase dark-section approach */
+  --bg-primary: #060a10;
+  --bg-secondary: #0c1220;
+  --surface: rgba(12, 20, 35, 0.72);
+  --surface-elevated: rgba(18, 28, 48, 0.8);
+  --border: rgba(46, 163, 242, 0.08);
+  --border-hover: rgba(46, 163, 242, 0.18);
+
+  /* Text */
+  --text-primary: #f0f4f8;
+  --text-secondary: #8ba4be;
+  --text-tertiary: #5a7089;
+
+  /* Semantic */
+  --green: #10b981;
+  --green-surface: rgba(16, 185, 129, 0.12);
+  --red: #f43f5e;
+  --red-surface: rgba(244, 63, 94, 0.12);
+
+  /* Coinbase spacing & radius */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  --radius-pill: 56px;
+
+  --transition: all 0.2s cubic-bezier(0.25, 0.1, 0.25, 1);
 }
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, sans-serif;
-  background: var(--bg);
-  color: var(--text);
-  padding: 16px;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  padding: var(--space-6) var(--space-8);
   min-height: 100vh;
+  line-height: 1.5;
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
 }
 
+/* ================================================================
+   HEADER — Coinbase-style minimal top bar
+   ================================================================ */
 header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 16px;
-  padding-bottom: 12px;
+  margin-bottom: var(--space-6);
+  padding-bottom: var(--space-4);
   border-bottom: 1px solid var(--border);
 }
 
 header h1 {
-  font-size: 1.4rem;
-  font-weight: 600;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.0;
+  color: var(--text-primary);
   letter-spacing: -0.02em;
 }
 
-.status {
-  font-size: 0.8rem;
-  padding: 4px 12px;
-  border-radius: 12px;
-  font-weight: 500;
+header h1 span {
+  color: var(--brand);
 }
 
-.status.connected    { background: rgba(0,200,83,0.15); color: var(--green); }
-.status.disconnected { background: rgba(255,23,68,0.15); color: var(--red); }
+/* Pill badge — 56px radius per Coinbase CTA spec */
+.status {
+  font-size: 12px;
+  padding: 6px 16px;
+  border-radius: var(--radius-pill);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  border: 1px solid transparent;
+  transition: var(--transition);
+}
 
-/* KPI row */
+.status.connected {
+  background: var(--green-surface);
+  color: var(--green);
+  border-color: rgba(16, 185, 129, 0.15);
+}
+
+.status.disconnected {
+  background: var(--red-surface);
+  color: var(--red);
+  border-color: rgba(244, 63, 94, 0.15);
+}
+
+/* ================================================================
+   GLASS PANELS — Coinbase card style: subtle border, minimal shadow
+   ================================================================ */
+.glass-panel {
+  background: var(--surface);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  transition: var(--transition);
+}
+
+.glass-panel:hover {
+  border-color: var(--border-hover);
+}
+
+/* ================================================================
+   KPI CARDS — 8px grid spacing
+   ================================================================ */
 .kpi-row {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  gap: 12px;
-  margin-bottom: 16px;
+  gap: var(--space-4);
+  margin-bottom: var(--space-6);
 }
 
 .kpi-card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 16px;
+  padding: var(--space-5) var(--space-4);
   text-align: center;
+  position: relative;
+  overflow: hidden;
+}
+
+/* Top accent line on hover — Coinbase feature-card style */
+.kpi-card::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%) scaleX(0);
+  width: 60%;
+  height: 2px;
+  background: var(--brand);
+  border-radius: 0 0 2px 2px;
+  transition: transform 0.3s ease;
+}
+
+.kpi-card:hover::after {
+  transform: translateX(-50%) scaleX(1);
+}
+
+.kpi-card:hover {
+  background: var(--surface-elevated);
 }
 
 .kpi-label {
-  font-size: 0.75rem;
-  color: var(--text-muted);
+  font-size: 11px;
+  color: var(--text-tertiary);
   text-transform: uppercase;
-  letter-spacing: 0.05em;
-  margin-bottom: 6px;
+  letter-spacing: 0.1em;
+  margin-bottom: var(--space-2);
+  font-weight: 600;
+  line-height: 1.5;
 }
 
 .kpi-value {
-  font-size: 1.4rem;
+  font-size: 24px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1.0;
 }
 
 .kpi-value.positive { color: var(--green); }
 .kpi-value.negative { color: var(--red); }
 
-/* Charts */
+/* ================================================================
+   CHARTS GRID
+   ================================================================ */
 .charts-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  margin-bottom: 16px;
+  gap: var(--space-4);
+  margin-bottom: var(--space-6);
 }
 
 .chart-container {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 12px;
-}
-
-.chart-container {
+  padding: var(--space-4);
   position: relative;
 }
 
 .chart-container h3 {
-  font-size: 0.85rem;
-  color: var(--text-muted);
-  margin-bottom: 8px;
-  font-weight: 500;
+  font-size: 13px;
+  color: var(--text-secondary);
+  margin-bottom: var(--space-3);
+  font-weight: 600;
+  line-height: 1.23;
+  letter-spacing: 0.01em;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 
-/* TradingView-style chart areas need an explicit height */
+/* Coinbase-style dot indicator */
+.chart-container h3::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--brand);
+  flex-shrink: 0;
+}
+
 #chart-pnl,
-#chart-spread {
+#chart-spread,
+#chart-client-yield,
+#chart-instrument-pnl {
   height: 280px;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
 }
 
-/* Floating legend overlay for TV charts */
+/* ================================================================
+   TV CHART LEGEND OVERLAY
+   ================================================================ */
 .tv-legend {
   position: absolute;
-  top: 36px;
-  left: 16px;
+  top: 40px;
+  left: var(--space-5);
   z-index: 10;
-  font-size: 0.78rem;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   pointer-events: none;
   display: flex;
-  gap: 16px;
+  gap: var(--space-4);
+  background: rgba(6, 10, 16, 0.65);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--border);
 }
 
 .tv-legend-item {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--space-1);
 }
 
 .tv-legend-swatch {
   width: 10px;
   height: 3px;
-  border-radius: 1px;
+  border-radius: 2px;
 }
 
 .tv-legend-value {
-  font-weight: 600;
+  font-weight: 700;
+  font-size: 12px;
 }
 
-/* Bottom grid: positions + trade feed */
+/* ================================================================
+   BOTTOM GRID: TABLES + TRADE FEED
+   ================================================================ */
 .bottom-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  margin-bottom: 16px;
+  gap: var(--space-4);
+  margin-bottom: var(--space-6);
 }
 
 .table-container {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 12px;
-  max-height: 360px;
+  padding: var(--space-4);
+  max-height: 380px;
   overflow-y: auto;
 }
 
 .table-container h3 {
-  font-size: 0.85rem;
-  color: var(--text-muted);
-  margin-bottom: 8px;
-  font-weight: 500;
+  font-size: 13px;
+  color: var(--text-secondary);
+  margin-bottom: var(--space-3);
+  font-weight: 600;
 }
 
+/* Coinbase scrollbar — barely visible */
+::-webkit-scrollbar { width: 4px; height: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(46, 163, 242, 0.1); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(46, 163, 242, 0.2); }
+
+/* ================================================================
+   TABLE — clean Coinbase data table style
+   ================================================================ */
 table {
   width: 100%;
-  border-collapse: collapse;
-  font-size: 0.82rem;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
 
 th {
   text-align: left;
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--border);
-  color: var(--text-muted);
-  font-weight: 500;
-  font-size: 0.75rem;
+  padding: var(--space-2) var(--space-3);
+  color: var(--text-tertiary);
+  font-weight: 600;
+  font-size: 11px;
   text-transform: uppercase;
+  letter-spacing: 0.06em;
+  background: var(--bg-secondary);
+  position: sticky;
+  top: 0;
+  z-index: 2;
 }
 
+th:first-child { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+th:last-child { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+
 td {
-  padding: 5px 8px;
-  border-bottom: 1px solid rgba(42,45,58,0.5);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+  transition: background 0.15s ease;
+}
+
+tr:hover td {
+  background: var(--brand-dim);
 }
 
 td.positive { color: var(--green); }
 td.negative { color: var(--red); }
 
-/* Trade feed */
+/* ================================================================
+   TRADE FEED
+   ================================================================ */
 #trade-feed {
-  font-size: 0.78rem;
-  max-height: 300px;
+  font-size: 13px;
+  max-height: 320px;
   overflow-y: auto;
   font-variant-numeric: tabular-nums;
 }
 
 .trade-row {
   display: grid;
-  grid-template-columns: 60px 50px 80px 40px 80px 100px;
-  gap: 8px;
-  padding: 3px 0;
-  border-bottom: 1px solid rgba(42,45,58,0.3);
+  grid-template-columns: 72px 56px 76px 44px 72px 1fr;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+  align-items: center;
+  transition: background 0.15s ease;
 }
 
-.trade-row .buy  { color: var(--green); }
-.trade-row .sell { color: var(--red); }
+.trade-row:hover {
+  background: var(--brand-dim);
+}
 
-/* Quotes bar */
+@keyframes flashRow {
+  0% { background-color: var(--brand-dim); }
+  100% { background-color: transparent; }
+}
+
+.trade-row.new-trade {
+  animation: flashRow 0.6s ease-out;
+}
+
+.trade-row .buy {
+  color: var(--green);
+  font-weight: 600;
+}
+
+.trade-row .sell {
+  color: var(--red);
+  font-weight: 600;
+}
+
+/* ================================================================
+   QUOTES BAR
+   ================================================================ */
 .quotes-bar {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 12px;
+  padding: var(--space-4);
 }
 
 .quotes-bar h3 {
-  font-size: 0.85rem;
-  color: var(--text-muted);
-  margin-bottom: 8px;
-  font-weight: 500;
+  font-size: 13px;
+  color: var(--text-secondary);
+  margin-bottom: var(--space-3);
+  font-weight: 600;
 }
 
 #quotes-row {
   display: flex;
-  gap: 16px;
-  flex-wrap: wrap;
+  gap: var(--space-3);
+  overflow-x: auto;
+  padding-bottom: var(--space-1);
 }
 
 .quote-tile {
-  background: var(--bg);
+  background: var(--bg-secondary);
   border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 8px 14px;
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
   text-align: center;
-  min-width: 140px;
+  min-width: 136px;
+  transition: var(--transition);
 }
 
+.quote-tile:hover {
+  border-color: var(--border-hover);
+  background: var(--surface-elevated);
+}
+
+@keyframes flashGreen {
+  0% { border-color: rgba(16, 185, 129, 0.3); }
+  100% { border-color: var(--border); }
+}
+
+@keyframes flashRed {
+  0% { border-color: rgba(244, 63, 94, 0.3); }
+  100% { border-color: var(--border); }
+}
+
+.quote-tile.flash-up { animation: flashGreen 0.5s ease-out; }
+.quote-tile.flash-down { animation: flashRed 0.5s ease-out; }
+
 .quote-tile .symbol {
-  font-size: 0.75rem;
-  color: var(--text-muted);
-  margin-bottom: 4px;
+  font-size: 11px;
+  color: var(--text-tertiary);
+  margin-bottom: var(--space-1);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .quote-tile .prices {
   display: flex;
-  gap: 12px;
+  gap: var(--space-3);
   justify-content: center;
-  font-size: 0.85rem;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
 .quote-tile .bid { color: var(--red); }
 .quote-tile .ask { color: var(--green); }
 
-/* Responsive: stack on narrow screens */
-@media (max-width: 900px) {
+/* ================================================================
+   ENTRANCE ANIMATIONS — subtle fade per Coinbase section stagger
+   ================================================================ */
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+body > * {
+  animation: fadeIn 0.4s ease-out both;
+}
+
+.kpi-row .kpi-card:nth-child(1) { animation-delay: 0.04s; }
+.kpi-row .kpi-card:nth-child(2) { animation-delay: 0.08s; }
+.kpi-row .kpi-card:nth-child(3) { animation-delay: 0.12s; }
+.kpi-row .kpi-card:nth-child(4) { animation-delay: 0.16s; }
+.kpi-row .kpi-card:nth-child(5) { animation-delay: 0.2s; }
+.charts-grid .chart-container:nth-child(1) { animation-delay: 0.24s; }
+.charts-grid .chart-container:nth-child(2) { animation-delay: 0.28s; }
+.charts-grid .chart-container:nth-child(3) { animation-delay: 0.32s; }
+.charts-grid .chart-container:nth-child(4) { animation-delay: 0.36s; }
+
+/* ================================================================
+   RESPONSIVE — Coinbase breakpoint approach
+   ================================================================ */
+@media (max-width: 1280px) {
+  body { padding: var(--space-4); }
   .kpi-row { grid-template-columns: repeat(3, 1fr); }
+}
+
+@media (max-width: 896px) {
   .charts-grid, .bottom-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 640px) {
+  .kpi-row { grid-template-columns: repeat(2, 1fr); }
+  body { padding: var(--space-3); }
 }
