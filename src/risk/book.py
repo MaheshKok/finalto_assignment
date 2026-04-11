@@ -4,18 +4,20 @@ that the dashboard reads from. All mutations go through well-defined methods
 so the state stays consistent.
 
 Positions are tracked from *our* perspective:
-  - Client BUY  -> we SELL -> our position becomes more negative (short)
-  - Client SELL -> we BUY  -> our position becomes more positive (long)
+  - Client BUY -> we SELL -> our position becomes more negative (short)
+  - Client SELLS -> we BUY -> our position becomes more positive (long)
 """
 
 import threading
 import time
-from collections import defaultdict
+from collections import defaultdict, deque
 from dataclasses import dataclass
 
 from src.config import MAX_TRADE_FEED_LENGTH
 from src.market_data.instruments import Quote
 from src.trading.trade import Side, Trade
+
+HISTORY_MAXLEN: int = 2000
 
 
 @dataclass
@@ -36,7 +38,7 @@ class PositionEntry:
 class Book:
     """Central book that ingests trades and price updates.
 
-    Thread-safety: a lock protects all mutations so the price-tick thread
+    Thread-safety: a lock protects all mutations, so the price-tick thread
     and the dashboard-read thread don't race.
     """
 
@@ -52,12 +54,10 @@ class Book:
         self._trade_count_by_instrument: dict[str, int] = defaultdict(int)
         self._recent_trades: list[dict] = []
 
-        # Time-series for charts (appended by snapshot/delta calls)
-        self._pnl_history: list[tuple[float, float]] = []  # (timestamp, total_pnl)
-        self._realized_history: list[tuple[float, float]] = []  # (timestamp, realized)
-        self._spread_history: list[
-            tuple[float, float]
-        ] = []  # (timestamp, cumulative_spread)
+        # Time-series for charts — deques auto-evict oldest entries
+        self._pnl_history: deque[tuple[float, float]] = deque(maxlen=HISTORY_MAXLEN)
+        self._realized_history: deque[tuple[float, float]] = deque(maxlen=HISTORY_MAXLEN)
+        self._spread_history: deque[tuple[float, float]] = deque(maxlen=HISTORY_MAXLEN)
 
     # ------------------------------------------------------------------
     # Ingestion
@@ -79,9 +79,9 @@ class Book:
                 pos.avg_entry_price = trade.price
             elif _same_sign(pos.net_quantity, our_quantity):
                 # Adding to existing position — update average entry
-                total_cost = pos.avg_entry_price * abs(
-                    pos.net_quantity
-                ) + trade.price * abs(our_quantity)
+                total_cost = pos.avg_entry_price * abs(pos.net_quantity) + trade.price * abs(
+                    our_quantity
+                )
                 pos.net_quantity += our_quantity
                 pos.avg_entry_price = total_cost / abs(pos.net_quantity)
             else:
@@ -91,9 +91,13 @@ class Book:
                 realized = direction * (trade.price - pos.avg_entry_price) * close_qty
                 pos.realized_pnl += realized
 
-                # Attribute realized PnL to client (inverted: our gain = client loss)
+                # Attribute realized PnL to client (from our perspective)
                 self._client_pnl[trade.client_id] += realized
 
+                # IMPORTANT: pos.net_quantity is still the PRE-trade value here.
+                # _same_sign(remaining, pos.net_quantity) intentionally checks
+                # against the old position to distinguish partial close (same
+                # side) from a position flip (opposite side). Do not reorder.
                 remaining = pos.net_quantity + our_quantity
                 if remaining == 0:
                     pos.net_quantity = 0
@@ -106,6 +110,7 @@ class Book:
                     pos.net_quantity = remaining
                     pos.avg_entry_price = trade.price
 
+            self._client_pnl[trade.client_id] += trade.spread_captured
             self._total_spread_revenue += trade.spread_captured
             self._spread_revenue_by_instrument[trade.symbol] += trade.spread_captured
             self._trade_count += 1
@@ -156,9 +161,7 @@ class Book:
             unrealized = 0.0
             if pos.net_quantity != 0:
                 direction = 1 if pos.net_quantity > 0 else -1
-                unrealized = (
-                    direction * (mid - pos.avg_entry_price) * abs(pos.net_quantity)
-                )
+                unrealized = direction * (mid - pos.avg_entry_price) * abs(pos.net_quantity)
 
             total_unrealized += unrealized
             total_realized += pos.realized_pnl
@@ -186,28 +189,32 @@ class Book:
 
         return positions, total_unrealized, total_realized, instrument_pnl, quotes
 
-    def snapshot(self) -> dict:
-        """Return a full dashboard payload including all history.
+    def _append_history(self, now: float, total_pnl: float, total_realized: float) -> None:
+        """Append a data point to all time-series histories.
 
-        Sent once to each new WebSocket connection for initial chart hydration.
-        Also appends to the internal PnL time-series.
+        Must be called while holding self._lock. Deques auto-evict
+        oldest entries when HISTORY_MAXLEN is exceeded.
         """
+        self._pnl_history.append((now, round(total_pnl, 2)))
+        self._realized_history.append((now, round(total_realized, 2)))
+        self._spread_history.append((now, round(self._total_spread_revenue, 2)))
+
+    def record_history_point(self) -> None:
+        """Sample current book state into chart histories."""
+        with self._lock:
+            now = time.time()
+            _, total_unrealized, total_realized, _, _ = self._compute_core()
+            total_pnl = total_realized + total_unrealized
+            self._append_history(now, total_pnl, total_realized)
+
+    def snapshot(self) -> dict:
+        """Return a full dashboard payload including all sampled history."""
         with self._lock:
             now = time.time()
             positions, total_unrealized, total_realized, instrument_pnl, quotes = (
                 self._compute_core()
             )
             total_pnl = total_realized + total_unrealized
-
-            self._pnl_history.append((now, round(total_pnl, 2)))
-            self._realized_history.append((now, round(total_realized, 2)))
-            self._spread_history.append((now, round(self._total_spread_revenue, 2)))
-
-            # Keep history bounded (last 2000 points ~ 500 s at 4 Hz)
-            if len(self._pnl_history) > 2000:
-                self._pnl_history = self._pnl_history[-2000:]
-                self._realized_history = self._realized_history[-2000:]
-                self._spread_history = self._spread_history[-2000:]
 
             return {
                 "type": "snapshot",
@@ -223,6 +230,9 @@ class Book:
                 "spread_history": list(self._spread_history),
                 "client_pnl": {k: round(v, 2) for k, v in self._client_pnl.items()},
                 "instrument_pnl": {k: round(v, 2) for k, v in instrument_pnl.items()},
+                "spread_by_instrument": {
+                    k: round(v, 2) for k, v in self._spread_revenue_by_instrument.items()
+                },
                 "trade_count_by_client": dict(self._trade_count_by_client),
                 "trade_count_by_instrument": dict(self._trade_count_by_instrument),
                 "recent_trades": list(self._recent_trades[-50:]),
@@ -241,15 +251,6 @@ class Book:
                 self._compute_core()
             )
             total_pnl = total_realized + total_unrealized
-
-            self._pnl_history.append((now, round(total_pnl, 2)))
-            self._realized_history.append((now, round(total_realized, 2)))
-            self._spread_history.append((now, round(self._total_spread_revenue, 2)))
-
-            if len(self._pnl_history) > 2000:
-                self._pnl_history = self._pnl_history[-2000:]
-                self._realized_history = self._realized_history[-2000:]
-                self._spread_history = self._spread_history[-2000:]
 
             new_trades = [t for t in self._recent_trades if t["id"] > last_trade_id]
 

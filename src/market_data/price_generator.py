@@ -9,7 +9,7 @@ import time
 
 import numpy as np
 
-from src.config import InstrumentConfig
+from src.config import SECONDS_PER_TRADING_YEAR, InstrumentConfig
 from src.market_data.instruments import Quote
 
 
@@ -41,8 +41,7 @@ class PriceGenerator:
             A new immutable Quote with updated bid/ask/mid.
         """
         sigma = self._config.volatility
-        # annualise dt (trading year ~252 days, ~8h/day)
-        dt_annual = dt / (252 * 8 * 3600)
+        dt_annual = dt / SECONDS_PER_TRADING_YEAR
         shock = self._rng.standard_normal()
         log_return = -0.5 * sigma**2 * dt_annual + sigma * math.sqrt(dt_annual) * shock
         self._current_mid *= math.exp(log_return)

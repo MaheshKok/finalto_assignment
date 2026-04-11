@@ -26,9 +26,7 @@ class TradingSimulator:
     own output to receive Trade objects.
     """
 
-    def __init__(
-        self, clients: list[ClientConfig] | None = None, seed: int | None = None
-    ) -> None:
+    def __init__(self, clients: list[ClientConfig] | None = None, seed: int | None = None) -> None:
         self._clients = clients or CLIENTS
         self._rng = np.random.default_rng(seed)
         self._trade_counter = itertools.count(1)
@@ -49,14 +47,9 @@ class TradingSimulator:
 
             side = Side.BUY if self._rng.random() < 0.5 else Side.SELL
             # quantity as a random multiple of 10_000, up to max
-            quantity = (
-                int(self._rng.integers(1, client.max_quantity // 10_000 + 1)) * 10_000
-            )
+            quantity = int(self._rng.integers(1, client.max_quantity // 10_000 + 1)) * 10_000
 
-            if side == Side.BUY:
-                price = quote.ask  # client lifts our ask
-            else:
-                price = quote.bid  # client hits our bid
+            price = quote.ask if side == Side.BUY else quote.bid
 
             spread_captured = quote.spread / 2.0 * quantity
 

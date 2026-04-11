@@ -1,6 +1,7 @@
 """
 FastAPI routes for the risk dashboard: serves the static frontend and
 provides a WebSocket endpoint that pushes book snapshots at a throttled rate.
+Static assets are served via FastAPI's StaticFiles mount (see main.py).
 """
 
 import asyncio
@@ -9,7 +10,7 @@ import logging
 from pathlib import Path
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse
 
 from src.config import DASHBOARD_PUSH_INTERVAL_S
 from src.risk.book import Book
@@ -30,23 +31,10 @@ def set_book(book: Book) -> None:
     _book = book
 
 
-@router.get("/", response_class=HTMLResponse)
-async def index() -> HTMLResponse:
+@router.get("/")
+async def index() -> FileResponse:
     """Serve the single-page dashboard."""
-    html_path = STATIC_DIR / "index.html"
-    return HTMLResponse(content=html_path.read_text())
-
-
-@router.get("/static/{filename}")
-async def static_file(filename: str) -> HTMLResponse:
-    """Serve JS and CSS assets."""
-    file_path = STATIC_DIR / filename
-    if not file_path.exists():
-        return HTMLResponse(content="Not found", status_code=404)
-
-    content = file_path.read_text()
-    media_type = "text/css" if filename.endswith(".css") else "application/javascript"
-    return HTMLResponse(content=content, media_type=media_type)
+    return FileResponse(STATIC_DIR / "index.html", media_type="text/html")
 
 
 @router.websocket("/ws")

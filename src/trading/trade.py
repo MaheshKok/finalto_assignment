@@ -25,7 +25,7 @@ class Trade:
         side: BUY or SELL from the client's point of view.
         quantity: Notional amount in base currency units.
         price: Execution price (our ask if client buys, our bid if client sells).
-        spread_captured: Half-spread revenue we earned on this fill.
+        spread_captured: Spread revenue in notional currency (half_spread * quantity).
         timestamp: Epoch seconds when the trade occurred.
     """
 

@@ -108,18 +108,54 @@ class TestBookPnL:
         book = Book()
         book.on_quote(_make_quote(mid=100.0))
         # Open long: client sells at 100
-        book.on_trade(
-            _make_trade(side=Side.SELL, quantity=100_000, price=100.0, trade_id=1)
-        )
+        book.on_trade(_make_trade(side=Side.SELL, quantity=100_000, price=100.0, trade_id=1))
         # Close long: client buys at 102 (we sell at 102)
-        book.on_trade(
-            _make_trade(side=Side.BUY, quantity=100_000, price=102.0, trade_id=2)
-        )
+        book.on_trade(_make_trade(side=Side.BUY, quantity=100_000, price=102.0, trade_id=2))
         snap = book.snapshot()
         pos = snap["positions"][0]
         # We bought at 100, sold at 102, realized = +200_000
         assert pos["realized"] == pytest.approx(200_000.0, abs=1)
         assert pos["net_qty"] == 0
+
+    def test_position_flip_long_to_short(self) -> None:
+        """We are long 100k, client buys 150k -> we flip to short 50k.
+
+        The first 100k closes the long at a profit, the remaining 50k
+        opens a new short at the new price.
+        """
+        book = Book()
+        book.on_quote(_make_quote(mid=100.0))
+        # Open long 100k: client sells at 100
+        book.on_trade(_make_trade(side=Side.SELL, quantity=100_000, price=100.0, trade_id=1))
+        # Client buys 150k at 102 -> close 100k long, open 50k short
+        book.on_trade(_make_trade(side=Side.BUY, quantity=150_000, price=102.0, trade_id=2))
+        book.on_quote(_make_quote(mid=102.0))
+        snap = book.snapshot()
+        pos = snap["positions"][0]
+
+        # Closed 100k long: realized = (102 - 100) * 100_000 = +200_000
+        assert pos["realized"] == pytest.approx(200_000.0, abs=1)
+        # Remaining: short 50k at entry price 102
+        assert pos["net_qty"] == -50_000
+        assert pos["avg_entry"] == pytest.approx(102.0, abs=0.001)
+
+    def test_position_flip_short_to_long(self) -> None:
+        """We are short 100k, client sells 150k -> we flip to long 50k."""
+        book = Book()
+        book.on_quote(_make_quote(mid=100.0))
+        # Open short 100k: client buys at 100
+        book.on_trade(_make_trade(side=Side.BUY, quantity=100_000, price=100.0, trade_id=1))
+        # Client sells 150k at 98 -> close 100k short, open 50k long
+        book.on_trade(_make_trade(side=Side.SELL, quantity=150_000, price=98.0, trade_id=2))
+        book.on_quote(_make_quote(mid=98.0))
+        snap = book.snapshot()
+        pos = snap["positions"][0]
+
+        # Closed 100k short at 100, price moved to 98: realized = -(98-100)*100k = +200k
+        assert pos["realized"] == pytest.approx(200_000.0, abs=1)
+        # Remaining: long 50k at entry price 98
+        assert pos["net_qty"] == 50_000
+        assert pos["avg_entry"] == pytest.approx(98.0, abs=0.001)
 
     def test_no_pnl_on_empty_book(self) -> None:
         book = Book()
@@ -137,6 +173,21 @@ class TestBookSpreadRevenue:
         book.on_trade(_make_trade(trade_id=2))
         snap = book.snapshot()
         assert snap["total_spread_revenue"] == pytest.approx(100.0)  # 50 each
+
+    def test_client_yield_includes_spread_on_opening_trade(self) -> None:
+        book = Book()
+        book.on_quote(_make_quote())
+        book.on_trade(
+            _make_trade(
+                side=Side.BUY,
+                quantity=100_000,
+                price=100.5,
+                client_id="C001",
+                trade_id=1,
+            )
+        )
+        snap = book.snapshot()
+        assert snap["client_pnl"]["C001"] == pytest.approx(50.0)
 
 
 class TestBookSnapshot:
@@ -160,13 +211,26 @@ class TestBookSnapshot:
         }
         assert required.issubset(snap.keys())
 
-    def test_pnl_history_grows(self) -> None:
+    def test_record_history_point_grows_history(self) -> None:
         book = Book()
-        book.snapshot()
-        book.snapshot()
-        book.snapshot()
+        book.record_history_point()
+        book.record_history_point()
+        book.record_history_point()
         snap = book.snapshot()
-        assert len(snap["pnl_history"]) == 4
+        assert len(snap["pnl_history"]) == 3
+
+    def test_snapshot_and_delta_do_not_mutate_history(self) -> None:
+        book = Book()
+        book.record_history_point()
+
+        snap_one = book.snapshot()
+        snap_two = book.snapshot()
+        delta = book.delta(last_trade_id=0)
+
+        assert len(snap_one["pnl_history"]) == 1
+        assert len(snap_two["pnl_history"]) == 1
+        assert len(book.snapshot()["pnl_history"]) == 1
+        assert delta["type"] == "delta"
 
     def test_trade_count_matches(self) -> None:
         book = Book()

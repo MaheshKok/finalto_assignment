@@ -26,9 +26,7 @@ class TestInitialQuote:
         assert q.mid == pytest.approx(sample_instrument.initial_mid)
         assert q.mid == pytest.approx((q.bid + q.ask) / 2.0, abs=1e-10)
 
-    def test_spread_equals_twice_half_spread(
-        self, sample_instrument: InstrumentConfig
-    ) -> None:
+    def test_spread_equals_twice_half_spread(self, sample_instrument: InstrumentConfig) -> None:
         q = initial_quote(sample_instrument, time.time())
         assert q.spread == pytest.approx(2 * sample_instrument.half_spread)
 
@@ -40,9 +38,7 @@ class TestInitialQuote:
 class TestPriceGenerator:
     """Tests for PriceGenerator.next_quote()."""
 
-    def test_first_quote_near_initial_mid(
-        self, sample_instrument: InstrumentConfig
-    ) -> None:
+    def test_first_quote_near_initial_mid(self, sample_instrument: InstrumentConfig) -> None:
         gen = PriceGenerator(sample_instrument, seed=42)
         q = gen.next_quote(dt=0.1)
         # With a tiny dt the mid should barely move from 100.0
@@ -52,9 +48,7 @@ class TestPriceGenerator:
         gen = PriceGenerator(sample_instrument, seed=42)
         for _ in range(100):
             q = gen.next_quote(dt=0.1)
-            assert q.spread == pytest.approx(
-                2 * sample_instrument.half_spread, abs=1e-10
-            )
+            assert q.spread == pytest.approx(2 * sample_instrument.half_spread, abs=1e-10)
 
     def test_bid_always_below_ask(self, sample_instrument: InstrumentConfig) -> None:
         gen = PriceGenerator(sample_instrument, seed=7)
@@ -68,9 +62,7 @@ class TestPriceGenerator:
         # Not all values should be identical — the walk must move
         assert len(set(round(m, 8) for m in mids)) > 1
 
-    def test_deterministic_with_same_seed(
-        self, sample_instrument: InstrumentConfig
-    ) -> None:
+    def test_deterministic_with_same_seed(self, sample_instrument: InstrumentConfig) -> None:
         gen1 = PriceGenerator(sample_instrument, seed=123)
         gen2 = PriceGenerator(sample_instrument, seed=123)
         for _ in range(50):
@@ -84,11 +76,9 @@ class TestPriceGenerator:
         mids1 = [gen1.next_quote(dt=0.1).mid for _ in range(50)]
         mids2 = [gen2.next_quote(dt=0.1).mid for _ in range(50)]
         # At least some values should differ
-        assert any(abs(a - b) > 1e-12 for a, b in zip(mids1, mids2))
+        assert any(abs(a - b) > 1e-12 for a, b in zip(mids1, mids2, strict=True))
 
-    def test_reset_restores_initial_mid(
-        self, sample_instrument: InstrumentConfig
-    ) -> None:
+    def test_reset_restores_initial_mid(self, sample_instrument: InstrumentConfig) -> None:
         gen = PriceGenerator(sample_instrument, seed=42)
         for _ in range(50):
             gen.next_quote(dt=0.1)
@@ -107,9 +97,7 @@ class TestPriceGenerator:
             q = gen.next_quote(dt=0.1)
             assert q.mid > 0
 
-    def test_zero_dt_produces_no_movement(
-        self, sample_instrument: InstrumentConfig
-    ) -> None:
+    def test_zero_dt_produces_no_movement(self, sample_instrument: InstrumentConfig) -> None:
         gen = PriceGenerator(sample_instrument, seed=42)
         initial = gen.current_mid
         q = gen.next_quote(dt=0.0)

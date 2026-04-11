@@ -2,6 +2,8 @@
 Tests for the Trade model and Side enum.
 """
 
+import pytest
+
 from src.trading.trade import Side, Trade
 
 
@@ -28,11 +30,8 @@ class TestTradeImmutability:
             spread_captured=15.0,
             timestamp=1000.0,
         )
-        try:
+        with pytest.raises(AttributeError):
             trade.price = 2.0  # type: ignore[misc]
-            assert False, "Should have raised FrozenInstanceError"
-        except AttributeError:
-            pass  # expected — dataclass is frozen
 
     def test_trade_fields(self) -> None:
         trade = Trade(

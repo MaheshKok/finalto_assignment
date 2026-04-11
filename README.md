@@ -6,11 +6,16 @@ client trading activity, and displays key risk metrics in an interactive web UI.
 ## Quick Start
 
 ```bash
-make install   # creates .venv and installs dependencies
+make install   # installs all deps via uv (creates .venv + uv.lock)
 make run       # starts the dashboard at http://127.0.0.1:8000
 ```
 
 Open [http://127.0.0.1:8000](http://127.0.0.1:8000) in your browser.
+
+### Prerequisites
+
+- Python 3.12+
+- [uv](https://docs.astral.sh/uv/) (install: `curl -LsSf https://astral.sh/uv/install.sh | sh`)
 
 ## What It Does
 
@@ -25,14 +30,15 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000) in your browser.
 | Metric | Description |
 |--------|-------------|
 | PnL Curve | Total PnL (realized + unrealized) over time, with realized overlay |
-| Monetization | Cumulative spread revenue — what we earn from the bid-ask spread |
-| Client Yield | Bar chart of PnL per client — identifies toxic vs profitable flow |
+| Monetization | Cumulative spread revenue from bid-ask spread capture |
+| Client Yield | Bar chart of PnL per client (toxic vs profitable flow) |
 | PnL Attribution | Donut chart breaking PnL down by instrument |
 | Position Summary | Table of current net exposure, avg entry, and mark-to-market |
 | Trade Feed | Live scrolling list of recent trades |
 | Live Quotes | Current bid/ask for all instruments |
 
-All charts are interactive (hover for values, zoom, pan) via Plotly.js.
+PnL Curve and Spread Revenue use TradingView lightweight-charts (crosshair,
+pan, zoom, auto-scroll). Client Yield and PnL Attribution use Plotly.js.
 
 ## Architecture
 
@@ -40,13 +46,16 @@ All charts are interactive (hover for values, zoom, pan) via Plotly.js.
 MarketDataStreamer --quote--> TradingSimulator --trade--> Book
                     \--quote--> Book (mark-to-market)
 
-Book.snapshot() --> WebSocket --> Browser (Plotly.js)
+Book.snapshot() --> WebSocket --> Browser
 ```
 
-- **Backend**: FastAPI + uvicorn with async WebSocket push at 4 Hz
-- **Frontend**: Vanilla HTML/CSS/JS + Plotly.js (CDN)
-- **Streaming**: asyncio event loop, callback-based pub/sub
+- **Backend**: FastAPI + uvicorn, async WebSocket push at 4 Hz
+- **Frontend**: Vanilla HTML/CSS/JS + TradingView lightweight-charts + Plotly.js (CDN)
+- **Streaming**: asyncio event loop, synchronous callback-based pub/sub
 - **Thread safety**: Book uses a threading lock for concurrent read/write
+
+See [docs/architecture.md](docs/architecture.md) for the full architecture
+with Mermaid diagrams, data contracts, and scalability analysis.
 
 ## Project Structure
 
@@ -67,21 +76,32 @@ src/
   dashboard/
     routes.py             # HTTP + WebSocket endpoints
     static/               # HTML, CSS, JS
-tests/
-  test_price_generator.py
-  test_book.py
-  test_trade.py
-  test_simulator.py
+tests/                    # 45 tests (pytest)
+docs/
+  architecture.md         # post-implementation architecture
+  architect_claude.md     # pre-implementation design blueprint
 ```
 
-## Running Tests
+## Development
 
 ```bash
-make test
+make install   # install all deps (runtime + dev) via uv
+make test      # run pytest
+make lint      # ruff check (linting + import sorting)
+make format    # ruff format + ruff check --fix
+make clean     # remove .venv and caches
 ```
 
-41 tests covering price generation, book position/PnL logic, trade model,
-and simulator behaviour.
+## Tooling
+
+| Tool | Purpose |
+|------|---------|
+| [uv](https://docs.astral.sh/uv/) | Package management, virtual environment, lockfile |
+| [ruff](https://docs.astral.sh/ruff/) | Linting (pycodestyle, pyflakes, isort, bugbear, simplify) + formatting |
+| [pytest](https://docs.pytest.org/) | Test runner |
+
+Dependencies are declared in `pyproject.toml`. Exact versions are locked in
+`uv.lock` for reproducible installs.
 
 ## Configuration
 
@@ -97,18 +117,16 @@ of tick rate) prevents the frontend from being overwhelmed.
 
 ## Design Decisions
 
-- **Server-side throttle**: the dashboard receives snapshots at 4 Hz,
-  decoupled from the 10 Hz price tick rate. Scaling the tick rate or number
-  of instruments does not increase WebSocket traffic.
-- **Callback pub/sub**: simple, zero-dependency approach. Each component
-  subscribes to the one upstream via a plain Python callable.
+- **Server-side throttle**: dashboard receives updates at 4 Hz, decoupled
+  from the 10 Hz price tick rate. Scaling instruments does not increase
+  WebSocket traffic.
+- **Snapshot + delta protocol**: full state sent once on WebSocket connect,
+  then lightweight deltas every 250 ms. Avoids chart flicker and keeps
+  bandwidth under 2 KB/push.
+- **Callback pub/sub**: simple, zero-dependency wiring. Each component
+  subscribes to its upstream via a plain Python callable.
 - **Immutable data models**: Quote and Trade are frozen dataclasses.
   Book is the only mutable state, protected by a lock.
-- **No external DB or message broker**: everything runs in-process for
-  simplicity. The architecture (pub/sub callbacks) could be swapped to
-  Redis/Kafka without changing the core logic.
-
-## Requirements
-
-- Python 3.12+
-- See `requirements.txt` for dependencies (FastAPI, uvicorn, numpy, etc.)
+- **No external DB or message broker**: everything runs in-process.
+  The callback architecture could be swapped to Redis/Kafka without
+  changing core logic.

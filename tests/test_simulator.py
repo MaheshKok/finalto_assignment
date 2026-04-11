@@ -130,6 +130,6 @@ class TestSimulatorTradeGeneration:
             sim2.on_quote(q)
 
         assert len(trades1) == len(trades2)
-        for t1, t2 in zip(trades1, trades2):
+        for t1, t2 in zip(trades1, trades2, strict=True):
             assert t1.side == t2.side
             assert t1.quantity == t2.quantity

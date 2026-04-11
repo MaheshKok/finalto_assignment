@@ -3,8 +3,10 @@ Risk engine: wires together the market data streamer, trading simulator,
 and book. Acts as the single orchestration point that main.py starts.
 """
 
+import asyncio
 import logging
 
+from src.config import DASHBOARD_PUSH_INTERVAL_S
 from src.market_data.instruments import Quote
 from src.market_data.streamer import MarketDataStreamer
 from src.risk.book import Book
@@ -42,6 +44,12 @@ class RiskEngine:
         self.book.on_trade(trade)
 
     async def run(self) -> None:
-        """Start the market data streamer (runs until cancelled)."""
+        """Start the market data streamer and history sampler."""
         logger.info("Risk engine starting")
-        await self.streamer.run()
+        await asyncio.gather(self.streamer.run(), self._sample_history())
+
+    async def _sample_history(self) -> None:
+        """Record chart history at the dashboard cadence, independent of viewers."""
+        while True:
+            self.book.record_history_point()
+            await asyncio.sleep(DASHBOARD_PUSH_INTERVAL_S)

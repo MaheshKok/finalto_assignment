@@ -14,6 +14,10 @@ from src.market_data.price_generator import PriceGenerator
 
 logger = logging.getLogger(__name__)
 
+# time.monotonic() is immune to system clock adjustments and NTP jumps,
+# making it the correct choice for measuring elapsed intervals.
+_clock = time.monotonic
+
 QuoteCallback = Callable[[Quote], None]
 
 
@@ -37,7 +41,7 @@ class MarketDataStreamer:
         }
         self._tick_interval = tick_interval
         self._subscribers: list[QuoteCallback] = []
-        self._last_tick_time: float = time.time()
+        self._last_tick_time: float = _clock()
 
     def subscribe(self, callback: QuoteCallback) -> None:
         """Register a callback to receive every quote."""
@@ -58,10 +62,10 @@ class MarketDataStreamer:
             len(self._generators),
             self._tick_interval * 1000,
         )
-        self._last_tick_time = time.time()
+        self._last_tick_time = _clock()
 
         while True:
-            now = time.time()
+            now = _clock()
             dt = now - self._last_tick_time
             self._last_tick_time = now
 

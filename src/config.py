@@ -52,6 +52,13 @@ CLIENTS: list[ClientConfig] = [
 ]
 
 # ---------------------------------------------------------------------------
+# GBM annualisation (used by price_generator to convert wall-clock dt)
+# ---------------------------------------------------------------------------
+TRADING_DAYS_PER_YEAR: int = 252
+TRADING_HOURS_PER_DAY: int = 8  # FX markets trade ~24 h but vol is quoted for ~8 h
+SECONDS_PER_TRADING_YEAR: float = TRADING_DAYS_PER_YEAR * TRADING_HOURS_PER_DAY * 3600
+
+# ---------------------------------------------------------------------------
 # Timing
 # ---------------------------------------------------------------------------
 PRICE_TICK_INTERVAL_S: float = 0.1  # 100 ms between price ticks
