@@ -9,7 +9,7 @@ import json
 import logging
 from pathlib import Path
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 
 from src.config import DASHBOARD_PUSH_INTERVAL_S
@@ -35,6 +35,12 @@ def set_book(book: Book) -> None:
 async def index() -> FileResponse:
     """Serve the single-page dashboard."""
     return FileResponse(STATIC_DIR / "index.html", media_type="text/html")
+
+
+@router.get("/favicon.ico")
+async def favicon() -> Response:
+    """Silence the browser's favicon request without serving a real icon."""
+    return Response(status_code=204)
 
 
 @router.websocket("/ws")

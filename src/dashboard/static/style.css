@@ -237,7 +237,77 @@ header h1 span {
 }
 
 /* ================================================================
-   TV CHART LEGEND OVERLAY
+   Chart controls — +/- zoom buttons overlay
+   ================================================================ */
+.chart-controls {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 20;
+  display: flex;
+  gap: 4px;
+  pointer-events: auto;
+}
+
+.chart-controls button {
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--border);
+  background: rgba(6, 10, 16, 0.65);
+  color: var(--text-secondary);
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 0;
+  font-family: inherit;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(6px);
+  transition: var(--transition);
+}
+
+.chart-controls button:hover {
+  background: var(--brand-dim);
+  color: var(--brand);
+  border-color: var(--border-hover);
+}
+
+.chart-controls button:active {
+  transform: scale(0.94);
+}
+
+/* ================================================================
+   uPlot theming — match Finalto dark theme
+   ================================================================ */
+.uplot,
+.u-wrap { font-family: 'Inter', sans-serif; }
+
+/* Crosshair vertical + horizontal guide lines */
+.u-cursor-x,
+.u-cursor-y {
+  border-color: var(--brand) !important;
+  opacity: 0.5;
+}
+
+/* Drag-to-zoom selection box */
+.u-select {
+  background: var(--brand-dim) !important;
+  border: 1px solid var(--brand) !important;
+}
+
+/* Cursor hover dot (marker on the line) */
+.u-cursor-pt {
+  border: 2px solid var(--brand) !important;
+  background: var(--bg-primary) !important;
+  width: 8px !important;
+  height: 8px !important;
+}
+
+/* ================================================================
+   CHART LEGEND OVERLAY (shared between charts)
    ================================================================ */
 .tv-legend {
   position: absolute;

@@ -1,11 +1,10 @@
 /**
  * Finalto Risk Dashboard — frontend logic.
  *
- * PnL Curve and Spread Revenue use TradingView's lightweight-charts for a
- * professional trading terminal experience (crosshair, smooth scroll, pan,
- * scroll-zoom, "scroll to realtime" button).
+ * PnL Curve and Spread Revenue use uPlot (MIT-licensed, no watermark) for
+ * real-time time-series with crosshair, pan, zoom, and incremental updates.
  *
- * Client Yield (bar) and PnL Attribution (pie) still use Plotly.js.
+ * Client Yield (bar) and PnL Attribution (donut) use Plotly.js.
  *
  * The server sends a full "snapshot" on first connect, then lightweight
  * "delta" messages. Charts update incrementally; DOM nodes update in-place.
@@ -17,35 +16,9 @@
 // Finalto brand: #2ea3f2 (primary), #0ea5e9 (accent teal), #10b981 (green), #f43f5e (red)
 const BRAND = "#2ea3f2";
 const ACCENT = "#0ea5e9";
-
-const TV_CHART_OPTIONS = {
-  autoSize: true,
-  layout: {
-    background: { type: "solid", color: "transparent" },
-    textColor: "#8ba4be",
-    fontSize: 12,
-    fontFamily: "'Inter', sans-serif",
-  },
-  grid: {
-    vertLines: { color: "rgba(46,163,242,0.06)" },
-    horzLines: { color: "rgba(46,163,242,0.06)" },
-  },
-  crosshair: {
-    mode: LightweightCharts.CrosshairMode.Normal,
-    vertLine: { labelBackgroundColor: BRAND },
-    horzLine: { labelBackgroundColor: BRAND },
-  },
-  rightPriceScale: {
-    borderColor: "rgba(46,163,242,0.12)",
-    scaleMargins: { top: 0.1, bottom: 0.1 },
-  },
-  timeScale: {
-    borderColor: "rgba(46,163,242,0.12)",
-    timeVisible: true,
-    secondsVisible: false,
-    rightOffset: 5,
-  },
-};
+const GREEN = "#10b981";
+const AXIS_COLOR = "#8ba4be";
+const GRID_COLOR = "rgba(46,163,242,0.06)";
 
 const PLOTLY_LAYOUT = {
   paper_bgcolor: "transparent",
@@ -65,13 +38,17 @@ const PLOTLY_CONFIG = {
 };
 
 // ---------------------------------------------------------------------------
-// State — TradingView charts
+// State — uPlot charts
 // ---------------------------------------------------------------------------
 let pnlChart = null;
-let pnlTotalSeries = null;
-let pnlRealizedSeries = null;
 let spreadChart = null;
-let spreadSeries = null;
+let pnlPanZoom = null;      // controller with .state.frozen
+let spreadPanZoom = null;
+
+// uPlot stores data as column arrays: [xs, y1s, y2s, ...]
+// We keep these as plain arrays so we can push new points cheaply.
+let pnlData = [[], [], []];      // [timestamps, total, realized]
+let spreadData = [[], []];        // [timestamps, revenue]
 
 // Persistent DOM refs
 const positionRows = {};
@@ -82,6 +59,7 @@ let tradeFeedItems = [];
 // Helpers
 // ---------------------------------------------------------------------------
 function formatCurrency(val) {
+  if (val == null || isNaN(val)) return "--";
   const sign = val >= 0 ? "+" : "";
   return sign + val.toLocaleString("en-US", {
     minimumFractionDigits: 2,
@@ -89,7 +67,7 @@ function formatCurrency(val) {
   });
 }
 
-function epochToTime(epoch) {
+function formatTime(epoch) {
   return new Date(epoch * 1000).toLocaleTimeString("en-GB", { hour12: false });
 }
 
@@ -109,27 +87,202 @@ function colorClass(val) {
 }
 
 /**
- * Deduplicate time-series points by flooring to integer seconds.
- * lightweight-charts needs strictly increasing time; at 4 Hz we get
- * multiple points per second, so keep only the last value per second.
+ * Deduplicate [ts, val] pairs into uPlot columns keyed by integer second.
+ * If the same second appears twice, the later value wins.
+ * Returns [xs, ys] with xs strictly increasing in seconds.
  */
-function dedupeBySecond(pairs) {
-  const result = [];
+function toColumns(pairs) {
+  const xs = [];
+  const ys = [];
+  let lastT = -1;
   for (const [ts, val] of pairs) {
     const t = Math.floor(ts);
-    if (result.length > 0 && result[result.length - 1].time === t) {
-      result[result.length - 1].value = val;
+    if (t === lastT) {
+      ys[ys.length - 1] = val;
     } else {
-      result.push({ time: t, value: val });
+      xs.push(t);
+      ys.push(val);
+      lastT = t;
     }
   }
-  return result;
+  return [xs, ys];
 }
 
 // ---------------------------------------------------------------------------
-// TradingView legend overlay (shows values on crosshair hover)
+// Y-axis range calculator
+//
+// Fix for "initial y-axis rescale pop":
+// We pad the auto-calculated [min, max] by a fraction of the range. When the
+// range is very tight (first few seconds of data), we enforce a minimum span
+// so the chart doesn't look like a single flat line that then suddenly
+// rescales. As more data arrives, the natural range overtakes the minimum
+// span and the chart adapts smoothly.
+// ---------------------------------------------------------------------------
+function paddedYRange(minSpan, padPct) {
+  return (self, dataMin, dataMax) => {
+    if (dataMin == null || dataMax == null) return [0, 1];
+    let min = dataMin;
+    let max = dataMax;
+    const span = max - min;
+    if (span < minSpan) {
+      const mid = (min + max) / 2;
+      min = mid - minSpan / 2;
+      max = mid + minSpan / 2;
+    }
+    const pad = (max - min) * padPct;
+    return [min - pad, max + pad];
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Pan/Zoom plugin for uPlot
+//
+// Adds TradingView-style interaction on each chart:
+//   - Plot area: drag (left button) pans the x-axis; wheel zooms x centered
+//     on the cursor; double-click resets to auto-follow mode.
+//   - Y-axis strip (left of plot): wheel zooms the y-axis vertically.
+//   - Top-right buttons (+/−): zoom x in / out around the current centre.
+//
+// While the user has panned or zoomed, a `frozen` flag flips to true so
+// setData() calls preserve the user's view instead of auto-fitting to all
+// data. Double-click or the reset button clears the flag.
+// ---------------------------------------------------------------------------
+function createPanZoomController() {
+  const state = { frozen: false };
+
+  const plugin = {
+    hooks: {
+      ready: (u) => {
+        const over = u.over;
+        over.style.cursor = "grab";
+
+        const freeze = () => { state.frozen = true; };
+
+        const zoomX = (factor, anchorClientX) => {
+          freeze();
+          const rect = over.getBoundingClientRect();
+          let anchorVal;
+          if (
+            anchorClientX != null &&
+            anchorClientX >= rect.left && anchorClientX <= rect.right
+          ) {
+            anchorVal = u.posToVal(anchorClientX - rect.left, "x");
+          } else {
+            anchorVal = (u.scales.x.min + u.scales.x.max) / 2;
+          }
+          const xMin = u.scales.x.min;
+          const xMax = u.scales.x.max;
+          const range = xMax - xMin;
+          const newRange = range * factor;
+          const leftPct = (anchorVal - xMin) / range;
+          const newMin = anchorVal - leftPct * newRange;
+          const newMax = newMin + newRange;
+          u.setScale("x", { min: newMin, max: newMax });
+        };
+
+        const zoomY = (factor) => {
+          freeze();
+          const yMin = u.scales.y.min;
+          const yMax = u.scales.y.max;
+          const mid = (yMin + yMax) / 2;
+          const range = yMax - yMin;
+          const newRange = range * factor;
+          u.setScale("y", {
+            min: mid - newRange / 2,
+            max: mid + newRange / 2,
+          });
+        };
+
+        // --- Plot area: wheel (x), drag (x-pan), dblclick (reset) ---
+        over.addEventListener("wheel", (e) => {
+          e.preventDefault();
+          zoomX(e.deltaY < 0 ? 0.8 : 1.25, e.clientX);
+        }, { passive: false });
+
+        over.addEventListener("mousedown", (e) => {
+          if (e.button !== 0 || e.shiftKey || e.ctrlKey || e.metaKey) return;
+          e.preventDefault();
+          freeze();
+
+          const rect = over.getBoundingClientRect();
+          const startClientX = e.clientX;
+          const startXMin = u.scales.x.min;
+          const startXMax = u.scales.x.max;
+          const unitsPerPx = (startXMax - startXMin) / rect.width;
+
+          over.style.cursor = "grabbing";
+
+          const onMove = (ev) => {
+            const dx = (ev.clientX - startClientX) * unitsPerPx;
+            u.setScale("x", { min: startXMin - dx, max: startXMax - dx });
+          };
+          const onUp = () => {
+            over.style.cursor = "grab";
+            document.removeEventListener("mousemove", onMove);
+            document.removeEventListener("mouseup", onUp);
+          };
+          document.addEventListener("mousemove", onMove);
+          document.addEventListener("mouseup", onUp);
+        });
+
+        over.addEventListener("dblclick", (e) => {
+          e.preventDefault();
+          state.frozen = false;
+          u.setScale("x", { min: null, max: null });
+          u.setScale("y", { min: null, max: null });
+        });
+
+        // --- Y-axis strip: wheel zooms y vertically ---
+        u.root.addEventListener("wheel", (e) => {
+          const plotRect = over.getBoundingClientRect();
+          // anywhere left of the plot area counts as the y-axis strip
+          if (e.clientX >= plotRect.left) return;
+          e.preventDefault();
+          zoomY(e.deltaY < 0 ? 0.8 : 1.25);
+        }, { passive: false });
+
+        // Visual hint that the y-axis is interactive
+        for (const ax of u.root.querySelectorAll(".u-axis")) {
+          const axRect = ax.getBoundingClientRect();
+          if (axRect.right <= over.getBoundingClientRect().left + 1) {
+            ax.style.cursor = "ns-resize";
+          }
+        }
+
+        // --- +/− zoom buttons (top-right overlay) ---
+        const controls = document.createElement("div");
+        controls.className = "chart-controls";
+
+        const makeBtn = (label, title, onClick) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.textContent = label;
+          b.title = title;
+          b.addEventListener("click", (e) => {
+            e.stopPropagation();
+            onClick();
+          });
+          return b;
+        };
+
+        controls.appendChild(makeBtn("−", "Zoom out", () => zoomX(1.4)));
+        controls.appendChild(makeBtn("+", "Zoom in", () => zoomX(0.7)));
+        u.root.appendChild(controls);
+      },
+    },
+  };
+
+  return { plugin, state };
+}
+
+// ---------------------------------------------------------------------------
+// Legend overlay — shown top-left of each chart, updated on cursor move
 // ---------------------------------------------------------------------------
 function createLegend(container, items) {
+  // Remove any stale legend from a previous connection
+  const existing = container.querySelector(".tv-legend");
+  if (existing) existing.remove();
+
   const legend = document.createElement("div");
   legend.className = "tv-legend";
 
@@ -143,7 +296,7 @@ function createLegend(container, items) {
 
     const text = document.createElement("span");
     text.textContent = label + ": ";
-    text.style.color = "#8ba4be";
+    text.style.color = AXIS_COLOR;
 
     const valueEl = document.createElement("span");
     valueEl.className = "tv-legend-value";
@@ -162,117 +315,241 @@ function createLegend(container, items) {
 }
 
 // ---------------------------------------------------------------------------
-// TradingView chart: PnL Curve
+// uPlot base options shared by both TS charts
 // ---------------------------------------------------------------------------
-function initPnlTvChart(pnlHistory, realizedHistory) {
-  const container = document.getElementById("chart-pnl");
-  container.innerHTML = "";
-
-  pnlChart = LightweightCharts.createChart(container, TV_CHART_OPTIONS);
-
-  pnlTotalSeries = pnlChart.addAreaSeries({
-    topColor: "rgba(46, 163, 242, 0.3)",
-    bottomColor: "rgba(46, 163, 242, 0.0)",
-    lineColor: BRAND,
-    lineWidth: 2,
-    crosshairMarkerRadius: 4,
-    priceFormat: { type: "price", precision: 2, minMove: 0.01 },
-  });
-
-  pnlRealizedSeries = pnlChart.addLineSeries({
-    color: "#10b981",
-    lineWidth: 2,
-    lineStyle: LightweightCharts.LineStyle.Dashed,
-    crosshairMarkerRadius: 3,
-    priceFormat: { type: "price", precision: 2, minMove: 0.01 },
-  });
-
-  const pnlData = dedupeBySecond(pnlHistory);
-  const realData = dedupeBySecond(realizedHistory);
-
-  pnlTotalSeries.setData(pnlData);
-  pnlRealizedSeries.setData(realData);
-  pnlChart.timeScale().fitContent();
-
-  // Legend overlay
-  const parentContainer = container.closest(".chart-container");
-  const [totalEl, realEl] = createLegend(parentContainer, [
-    { label: "Total PnL", color: BRAND },
-    { label: "Realized", color: "#10b981" },
-  ]);
-
-  pnlChart.subscribeCrosshairMove((param) => {
-    if (!param.time) {
-      totalEl.textContent = "--";
-      realEl.textContent = "--";
-      return;
-    }
-    const totalData = param.seriesData.get(pnlTotalSeries);
-    const realData = param.seriesData.get(pnlRealizedSeries);
-    totalEl.textContent = totalData ? formatCurrency(totalData.value) : "--";
-    realEl.textContent = realData ? formatCurrency(realData.value) : "--";
-  });
+function baseUplotOpts(container) {
+  return {
+    width: container.clientWidth,
+    height: container.clientHeight,
+    padding: [8, 12, 0, 0],
+    legend: { show: false },
+    cursor: {
+      // Drag handling is taken over by our pan-zoom plugin
+      drag: { x: false, y: false },
+      points: { size: 7, width: 2 },
+      focus: { prox: 30 },
+    },
+    scales: {
+      x: { time: true },
+    },
+    axes: [
+      {
+        stroke: AXIS_COLOR,
+        grid: { stroke: GRID_COLOR, width: 1 },
+        ticks: { stroke: GRID_COLOR, width: 1, size: 4 },
+        font: "11px 'Inter', sans-serif",
+        values: (self, ticks) =>
+          ticks.map(t => new Date(t * 1000).toLocaleTimeString("en-GB", { hour12: false, hour: "2-digit", minute: "2-digit" })),
+      },
+      {
+        stroke: AXIS_COLOR,
+        grid: { stroke: GRID_COLOR, width: 1 },
+        ticks: { stroke: GRID_COLOR, width: 1, size: 4 },
+        font: "11px 'Inter', sans-serif",
+        size: 48,
+        values: (self, ticks) => ticks.map(v => {
+          // Compact numeric formatting: 1.2k, 34k, 1.5M — keeps y-axis narrow
+          const abs = Math.abs(v);
+          if (abs >= 1_000_000) return (v / 1_000_000).toFixed(1).replace(/\.0$/, "") + "M";
+          if (abs >= 1_000) return (v / 1_000).toFixed(1).replace(/\.0$/, "") + "k";
+          return v.toFixed(0);
+        }),
+      },
+    ],
+  };
 }
 
 // ---------------------------------------------------------------------------
-// TradingView chart: Spread Revenue
+// PnL Curve chart (uPlot)
 // ---------------------------------------------------------------------------
-function initSpreadTvChart(spreadHistory) {
+function initPnlChart(pnlHistory, realizedHistory) {
+  const container = document.getElementById("chart-pnl");
+  container.innerHTML = "";
+
+  const [xsP, ysP] = toColumns(pnlHistory);
+  const [xsR, ysR] = toColumns(realizedHistory);
+
+  // Align both series to the union of timestamps.
+  // Since they come from the same sampler at the same cadence, xsP ≈ xsR.
+  pnlData = [xsP, ysP, ysR.length === ysP.length ? ysR : ysP.map(() => 0)];
+
+  const parentContainer = container.closest(".chart-container");
+  const [totalEl, realEl] = createLegend(parentContainer, [
+    { label: "Total PnL", color: BRAND },
+    { label: "Realized", color: GREEN },
+  ]);
+
+  pnlPanZoom = createPanZoomController();
+
+  // Update legend from either the crosshair index or (when idle) the latest point.
+  const updateLegend = (u) => {
+    const lastIdx = u.data[0].length - 1;
+    if (lastIdx < 0) return;
+    const idx = u.cursor.idx != null ? u.cursor.idx : lastIdx;
+    const v1 = u.data[1][idx];
+    const v2 = u.data[2][idx];
+    totalEl.textContent = v1 != null ? formatCurrency(v1) : "--";
+    realEl.textContent = v2 != null ? formatCurrency(v2) : "--";
+  };
+
+  const opts = {
+    ...baseUplotOpts(container),
+    plugins: [pnlPanZoom.plugin],
+    series: [
+      {},
+      {
+        label: "Total PnL",
+        stroke: BRAND,
+        width: 2,
+        fill: "rgba(46, 163, 242, 0.18)",
+        points: { show: false },
+        value: (self, v) => (v == null ? "--" : formatCurrency(v)),
+      },
+      {
+        label: "Realized",
+        stroke: GREEN,
+        width: 1.5,
+        dash: [4, 4],
+        points: { show: false },
+        value: (self, v) => (v == null ? "--" : formatCurrency(v)),
+      },
+    ],
+    scales: {
+      x: { time: true },
+      y: { range: paddedYRange(100, 0.1) },  // min span 100, 10% padding
+    },
+    hooks: {
+      setCursor: [updateLegend],
+      setData: [updateLegend],
+    },
+  };
+
+  pnlChart = new uPlot(opts, pnlData, container);
+}
+
+// ---------------------------------------------------------------------------
+// Spread Revenue chart (uPlot)
+//
+// Fix for "early spike": skip the leading run of zero-revenue points so the
+// chart starts at the first non-zero value. Cumulative revenue only grows
+// monotonically, so there's no information lost — we just don't force the
+// chart to draw a near-vertical line from 0 to the current value.
+// ---------------------------------------------------------------------------
+function trimLeadingZeros(pairs) {
+  let i = 0;
+  while (i < pairs.length - 1 && pairs[i][1] === 0) i++;
+  return pairs.slice(Math.max(0, i - 1));  // keep one zero point for context
+}
+
+function initSpreadChart(spreadHistory) {
   const container = document.getElementById("chart-spread");
   container.innerHTML = "";
 
-  spreadChart = LightweightCharts.createChart(container, TV_CHART_OPTIONS);
+  const [xs, ys] = toColumns(trimLeadingZeros(spreadHistory));
+  spreadData = [xs, ys];
 
-  spreadSeries = spreadChart.addAreaSeries({
-    topColor: "rgba(14, 165, 233, 0.3)",
-    bottomColor: "rgba(14, 165, 233, 0.0)",
-    lineColor: ACCENT,
-    lineWidth: 2,
-    crosshairMarkerRadius: 4,
-    priceFormat: { type: "price", precision: 2, minMove: 0.01 },
-  });
-
-  const data = dedupeBySecond(spreadHistory);
-  spreadSeries.setData(data);
-  spreadChart.timeScale().fitContent();
-
-  // Legend overlay
   const parentContainer = container.closest(".chart-container");
   const [revenueEl] = createLegend(parentContainer, [
     { label: "Revenue", color: ACCENT },
   ]);
 
-  spreadChart.subscribeCrosshairMove((param) => {
-    if (!param.time) {
-      revenueEl.textContent = "--";
-      return;
+  spreadPanZoom = createPanZoomController();
+
+  const updateLegend = (u) => {
+    const lastIdx = u.data[0].length - 1;
+    if (lastIdx < 0) return;
+    const idx = u.cursor.idx != null ? u.cursor.idx : lastIdx;
+    const v = u.data[1][idx];
+    revenueEl.textContent = v != null ? formatCurrency(v) : "--";
+  };
+
+  const opts = {
+    ...baseUplotOpts(container),
+    plugins: [spreadPanZoom.plugin],
+    series: [
+      {},
+      {
+        label: "Revenue",
+        stroke: ACCENT,
+        width: 2,
+        fill: "rgba(14, 165, 233, 0.18)",
+        points: { show: false },
+        value: (self, v) => (v == null ? "--" : formatCurrency(v)),
+      },
+    ],
+    scales: {
+      x: { time: true },
+      // Anchor bottom at (min - 5%) rather than 0, so the fill area doesn't
+      // dominate when revenue grows into the thousands. Keeps the line visible.
+      y: {
+        range: (self, dataMin, dataMax) => {
+          if (dataMin == null || dataMax == null) return [0, 1];
+          const span = Math.max(dataMax - dataMin, 50);
+          return [dataMin - span * 0.15, dataMax + span * 0.1];
+        },
+      },
+    },
+    hooks: {
+      setCursor: [updateLegend],
+      setData: [updateLegend],
+    },
+  };
+
+  spreadChart = new uPlot(opts, spreadData, container);
+}
+
+// ---------------------------------------------------------------------------
+// Incremental updates — append one point and re-render
+// ---------------------------------------------------------------------------
+const MAX_POINTS = 2000;
+
+function pushPoint(data, t, ...values) {
+  const xs = data[0];
+  if (xs.length && xs[xs.length - 1] === t) {
+    // Same second: overwrite last value instead of appending
+    for (let i = 0; i < values.length; i++) {
+      data[i + 1][data[i + 1].length - 1] = values[i];
     }
-    const d = param.seriesData.get(spreadSeries);
-    revenueEl.textContent = d ? formatCurrency(d.value) : "--";
-  });
+  } else {
+    xs.push(t);
+    for (let i = 0; i < values.length; i++) {
+      data[i + 1].push(values[i]);
+    }
+  }
+  // Evict oldest points when over cap
+  while (xs.length > MAX_POINTS) {
+    xs.shift();
+    for (let i = 0; i < values.length; i++) {
+      data[i + 1].shift();
+    }
+  }
 }
 
-// ---------------------------------------------------------------------------
-// TradingView incremental updates
-// ---------------------------------------------------------------------------
-function updatePnlTv(ts, totalPnl, realized) {
+function updatePnl(ts, totalPnl, realized) {
+  if (!pnlChart) return;
   const t = Math.floor(ts);
-  pnlTotalSeries.update({ time: t, value: totalPnl });
-  pnlRealizedSeries.update({ time: t, value: realized });
+  pushPoint(pnlData, t, totalPnl, realized);
+  // When frozen (user panned/zoomed), preserve scales; otherwise auto-fit.
+  pnlChart.setData(pnlData, !pnlPanZoom.state.frozen);
 }
 
-function updateSpreadTv(ts, spreadVal) {
+function updateSpread(ts, spreadVal) {
+  if (!spreadChart) return;
   const t = Math.floor(ts);
-  spreadSeries.update({ time: t, value: spreadVal });
+  // Apply the same leading-zero suppression for live updates:
+  // if the chart is empty and the first update is still 0, skip it.
+  if (spreadData[0].length === 0 && spreadVal === 0) return;
+  pushPoint(spreadData, t, spreadVal);
+  spreadChart.setData(spreadData, !spreadPanZoom.state.frozen);
 }
 
 // ---------------------------------------------------------------------------
-// Plotly: Client Yield (bar) and PnL Attribution (pie) — unchanged
+// Plotly: Client Yield (bar) and PnL Attribution (donut)
 // ---------------------------------------------------------------------------
 function initBarChart(clientPnl) {
   const ids = Object.keys(clientPnl).sort();
   const vals = ids.map(c => clientPnl[c]);
-  const colors = vals.map(v => v >= 0 ? "#10b981" : "#f43f5e");
+  const colors = vals.map(v => v >= 0 ? GREEN : "#f43f5e");
 
   Plotly.newPlot("chart-client-yield", [
     { x: ids, y: vals, type: "bar", marker: { color: colors },
@@ -283,29 +560,40 @@ function initBarChart(clientPnl) {
   }, PLOTLY_CONFIG);
 }
 
+// Fix for "donut labels cramped":
+// Use `textinfo: "label"` only — no percent overlay. Percent appears in hover.
+// Also use `textposition: "outside"` so labels never collide with the donut.
 function initPieChart(instrumentPnl) {
   const instruments = Object.keys(instrumentPnl).sort();
   const vals = instruments.map(s => Math.abs(instrumentPnl[s]));
-  const labels = instruments.map(s => {
-    const v = instrumentPnl[s];
-    return s + " (" + (v >= 0 ? "+" : "") + v.toFixed(0) + ")";
-  });
 
   Plotly.newPlot("chart-instrument-pnl", [
-    { labels, values: vals, type: "pie", hole: 0.45,
-      textinfo: "label+percent", textfont: { size: 12, family: "'Inter', sans-serif", color: "#f8fafc" },
-      hovertemplate: "%{label}<br>Abs PnL: %{value:,.2f}<extra></extra>",
-      marker: { colors: ["#2ea3f2", "#10b981", "#f59e0b", "#f43f5e", "#0ea5e9", "#06b6d4"] } },
+    {
+      labels: instruments,
+      values: vals,
+      type: "pie",
+      hole: 0.5,
+      textinfo: "label",
+      textposition: "outside",
+      automargin: true,
+      textfont: { size: 11, family: "'Inter', sans-serif", color: "#f0f4f8" },
+      hovertemplate: "%{label}<br>Abs PnL: %{value:,.2f}<br>Share: %{percent}<extra></extra>",
+      marker: {
+        colors: ["#2ea3f2", "#10b981", "#f59e0b", "#f43f5e", "#0ea5e9", "#06b6d4"],
+        line: { color: "rgba(6,10,16,0.8)", width: 2 },
+      },
+      sort: false,
+    },
   ], {
     ...PLOTLY_LAYOUT,
-    margin: { l: 20, r: 20, t: 10, b: 20 },
+    margin: { l: 30, r: 30, t: 20, b: 20 },
   }, PLOTLY_CONFIG);
 }
 
 function updateBarChart(clientPnl) {
   const ids = Object.keys(clientPnl).sort();
   const vals = ids.map(c => clientPnl[c]);
-  const colors = vals.map(v => v >= 0 ? "#10b981" : "#f43f5e");
+  const colors = vals.map(v => v >= 0 ? GREEN : "#f43f5e");
   Plotly.restyle("chart-client-yield", {
     x: [ids], y: [vals], "marker.color": [colors],
   }, [0]);
@@ -314,12 +602,8 @@ function updateBarChart(clientPnl) {
 function updatePieChart(instrumentPnl) {
   const instruments = Object.keys(instrumentPnl).sort();
   const vals = instruments.map(s => Math.abs(instrumentPnl[s]));
-  const labels = instruments.map(s => {
-    const v = instrumentPnl[s];
-    return s + " (" + (v >= 0 ? "+" : "") + v.toFixed(0) + ")";
-  });
   Plotly.restyle("chart-instrument-pnl", {
-    labels: [labels], values: [vals],
+    labels: [instruments], values: [vals],
   }, [0]);
 }
 
@@ -369,17 +653,16 @@ function updateQuotes(quotes) {
         el: el,
         bidEl: el.querySelector(".bid"),
         askEl: el.querySelector(".ask"),
-        lastMid: currentMid
+        lastMid: currentMid,
       };
       tile = quoteTiles[sym];
     }
-    
-    // flash up/down if mid price changed
+
     if (tile.lastMid !== undefined) {
-      let diff = currentMid - tile.lastMid;
+      const diff = currentMid - tile.lastMid;
       if (Math.abs(diff) > 0.000001) {
         tile.el.classList.remove("flash-up", "flash-down");
-        void tile.el.offsetWidth; // trigger reflow
+        void tile.el.offsetWidth;  // trigger reflow
         tile.el.classList.add(diff > 0 ? "flash-up" : "flash-down");
       }
     }
@@ -390,7 +673,7 @@ function updateQuotes(quotes) {
 }
 
 // ---------------------------------------------------------------------------
-// DOM: Trade feed (append new trades only)
+// DOM: Trade feed (prepend new trades only)
 // ---------------------------------------------------------------------------
 function initTradeFeed(trades) {
   const feed = document.getElementById("trade-feed");
@@ -421,7 +704,7 @@ function appendTradeRow(feed, t, prepend) {
   const div = document.createElement("div");
   div.className = "trade-row" + (prepend ? " new-trade" : "");
   div.innerHTML =
-    "<span>" + epochToTime(t.ts) + "</span>" +
+    "<span>" + formatTime(t.ts) + "</span>" +
     "<span>" + t.client + "</span>" +
     "<span>" + t.symbol + "</span>" +
     '<span class="' + cls + '">' + t.side + "</span>" +
@@ -430,7 +713,6 @@ function appendTradeRow(feed, t, prepend) {
 
   if (prepend) {
     feed.insertBefore(div, feed.firstChild);
-    // Remove class after animation
     setTimeout(() => { div.classList.remove("new-trade"); }, 1000);
   } else {
     feed.appendChild(div);
@@ -438,11 +720,30 @@ function appendTradeRow(feed, t, prepend) {
 }
 
 // ---------------------------------------------------------------------------
+// Resize handling — uPlot doesn't auto-resize, so we observe containers
+// ---------------------------------------------------------------------------
+function setupResizeObserver() {
+  const observer = new ResizeObserver((entries) => {
+    for (const entry of entries) {
+      const id = entry.target.id;
+      const { width, height } = entry.contentRect;
+      if (id === "chart-pnl" && pnlChart) {
+        pnlChart.setSize({ width, height });
+      } else if (id === "chart-spread" && spreadChart) {
+        spreadChart.setSize({ width, height });
+      }
+    }
+  });
+  observer.observe(document.getElementById("chart-pnl"));
+  observer.observe(document.getElementById("chart-spread"));
+}
+
+// ---------------------------------------------------------------------------
 // Message handlers
 // ---------------------------------------------------------------------------
 function handleSnapshot(data) {
-  initPnlTvChart(data.pnl_history, data.realized_history);
-  initSpreadTvChart(data.spread_history);
+  initPnlChart(data.pnl_history, data.realized_history);
+  initSpreadChart(data.spread_history);
   initBarChart(data.client_pnl);
   initPieChart(data.instrument_pnl);
   updatePositionTable(data.positions);
@@ -451,8 +752,8 @@ function handleSnapshot(data) {
 }
 
 function handleDelta(data) {
-  updatePnlTv(data.ts, data.total_pnl, data.total_realized);
-  updateSpreadTv(data.ts, data.total_spread_revenue);
+  updatePnl(data.ts, data.total_pnl, data.total_realized);
+  updateSpread(data.ts, data.total_spread_revenue);
   updateBarChart(data.client_pnl);
   updatePieChart(data.instrument_pnl);
   updatePositionTable(data.positions);
@@ -464,13 +765,16 @@ function handleDelta(data) {
 // WebSocket with auto-reconnect
 // ---------------------------------------------------------------------------
 function cleanupState() {
-  if (pnlChart) { pnlChart.remove(); pnlChart = null; }
-  if (spreadChart) { spreadChart.remove(); spreadChart = null; }
+  if (pnlChart) { pnlChart.destroy(); pnlChart = null; }
+  if (spreadChart) { spreadChart.destroy(); spreadChart = null; }
+  pnlPanZoom = null;
+  spreadPanZoom = null;
+  pnlData = [[], [], []];
+  spreadData = [[], []];
   Object.keys(positionRows).forEach(k => delete positionRows[k]);
   Object.keys(quoteTiles).forEach(k => delete quoteTiles[k]);
   document.querySelector("#position-table tbody").innerHTML = "";
   document.getElementById("quotes-row").innerHTML = "";
-  // Remove any leftover legend overlays
   document.querySelectorAll(".tv-legend").forEach(el => el.remove());
   tradeFeedItems = [];
 }
@@ -480,21 +784,21 @@ function connect() {
   const ws = new WebSocket(proto + "//" + location.host + "/ws");
   const statusEl = document.getElementById("status");
 
-  ws.onopen = function () {
+  ws.onopen = () => {
     statusEl.textContent = "Connected";
     statusEl.className = "status connected";
   };
 
-  ws.onclose = function () {
+  ws.onclose = () => {
     statusEl.textContent = "Reconnecting...";
     statusEl.className = "status disconnected";
     cleanupState();
     setTimeout(connect, 2000);
   };
 
-  ws.onerror = function () { ws.close(); };
+  ws.onerror = () => ws.close();
 
-  ws.onmessage = function (event) {
+  ws.onmessage = (event) => {
     const data = JSON.parse(event.data);
 
     setKpi("kpi-pnl", data.total_pnl, true);
@@ -514,4 +818,5 @@ function connect() {
 // ---------------------------------------------------------------------------
 // Boot
 // ---------------------------------------------------------------------------
+setupResizeObserver();
 connect();

@@ -42,13 +42,16 @@ INSTRUMENTS: list[InstrumentConfig] = [
 
 # ---------------------------------------------------------------------------
 # Clients — varying aggressiveness
+# Probabilities are per-tick-per-instrument. At 1 Hz ticks with 6 instruments,
+# total expected rate ~= sum(probs) * 6 trades/sec. Current sum ~0.12 gives
+# ~0.7 trades/sec (~40/min) — realistic for 5 institutional clients vs 1 LP.
 # ---------------------------------------------------------------------------
 CLIENTS: list[ClientConfig] = [
-    ClientConfig("C001", "Alpha Fund", 0.15, 500_000),
-    ClientConfig("C002", "Beta Capital", 0.10, 300_000),
-    ClientConfig("C003", "Gamma Trading", 0.20, 200_000),
-    ClientConfig("C004", "Delta Partners", 0.08, 400_000),
-    ClientConfig("C005", "Epsilon Corp", 0.12, 250_000),
+    ClientConfig("C001", "Alpha Fund", 0.03, 500_000),
+    ClientConfig("C002", "Beta Capital", 0.02, 300_000),
+    ClientConfig("C003", "Gamma Trading", 0.04, 200_000),
+    ClientConfig("C004", "Delta Partners", 0.015, 400_000),
+    ClientConfig("C005", "Epsilon Corp", 0.025, 250_000),
 ]
 
 # ---------------------------------------------------------------------------
@@ -59,10 +62,12 @@ TRADING_HOURS_PER_DAY: int = 8  # FX markets trade ~24 h but vol is quoted for ~
 SECONDS_PER_TRADING_YEAR: float = TRADING_DAYS_PER_YEAR * TRADING_HOURS_PER_DAY * 3600
 
 # ---------------------------------------------------------------------------
-# Timing
+# Timing — calibrated to feel like a real FX risk dashboard
+#   - 1 Hz price ticks match typical retail/institutional top-of-book cadence
+#   - 1 Hz dashboard push = one chart point per second (no intra-second jitter)
 # ---------------------------------------------------------------------------
-PRICE_TICK_INTERVAL_S: float = 0.5  # 100 ms between price ticks
-DASHBOARD_PUSH_INTERVAL_S: float = 0.25  # throttle dashboard updates to 4/s
+PRICE_TICK_INTERVAL_S: float = 1.0  # 1 second between price ticks (1 Hz)
+DASHBOARD_PUSH_INTERVAL_S: float = 1.0  # dashboard refresh rate (1 Hz)
 MAX_TRADE_FEED_LENGTH: int = 200  # keep last N trades in the live feed
 
 # ---------------------------------------------------------------------------
