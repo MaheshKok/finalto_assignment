@@ -58,9 +58,7 @@ class MarketDataStreamer:
         Designed to be run as an asyncio task; cancel the task to stop.
         """
         logger.info(
-            "Market data streamer started — %d instruments, %.0f ms interval",
-            len(self._generators),
-            self._tick_interval * 1000,
+            f"Market data streamer started — {len(self._generators)} instruments, {self._tick_interval * 1000} ms interval",
         )
         self._last_tick_time = _clock()
 

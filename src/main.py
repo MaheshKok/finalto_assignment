@@ -45,7 +45,7 @@ set_book(engine.book)
 
 def main() -> None:
     """Run the uvicorn server."""
-    logger.info("Dashboard available at http://%s:%d", HOST, PORT)
+    logger.info(f"Dashboard available at http://{HOST}:{PORT}")
     uvicorn.run(app, host=HOST, port=PORT, log_level="info")
 
 

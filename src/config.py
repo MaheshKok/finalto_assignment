@@ -61,7 +61,7 @@ SECONDS_PER_TRADING_YEAR: float = TRADING_DAYS_PER_YEAR * TRADING_HOURS_PER_DAY 
 # ---------------------------------------------------------------------------
 # Timing
 # ---------------------------------------------------------------------------
-PRICE_TICK_INTERVAL_S: float = 0.1  # 100 ms between price ticks
+PRICE_TICK_INTERVAL_S: float = 0.5  # 100 ms between price ticks
 DASHBOARD_PUSH_INTERVAL_S: float = 0.25  # throttle dashboard updates to 4/s
 MAX_TRADE_FEED_LENGTH: int = 200  # keep last N trades in the live feed
 
