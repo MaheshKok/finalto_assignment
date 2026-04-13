@@ -16,6 +16,7 @@ dev = [
     "pytest-asyncio>=0.26,<1",
     "httpx>=0.28,<1",
     "ruff>=0.11,<1",
+    "pytest-cov>=7.1,<8",
 ]
 
 [tool.ruff]
@@ -41,3 +42,18 @@ known-first-party = ["src"]
 [tool.pytest.ini_options]
 asyncio_mode = "strict"
 asyncio_default_fixture_loop_scope = "function"
+
+[tool.coverage.run]
+source = ["src"]
+omit = ["tests/*"]
+
+[tool.coverage.html]
+directory = "tests/coverage/htmlcov"
+
+[tool.coverage.xml]
+output = "tests/coverage/coverage.xml"
+
+[dependency-groups]
+dev = [
+    "pytest-cov>=7.1.0",
+]
