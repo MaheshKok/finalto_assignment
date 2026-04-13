@@ -21,6 +21,19 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000).
 dashboard. Use `make install` only when you want to set up dependencies without
 starting the server.
 
+## Docker
+
+For a platform-agnostic run, use Docker Compose:
+
+```bash
+docker compose up --build
+```
+
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000).
+
+The container binds the FastAPI server to `0.0.0.0` internally so Docker can
+publish it to the host on port `8000`.
+
 ## What It Does
 
 1. **Market Data Streamer** generates bid/ask prices for six FX pairs using a

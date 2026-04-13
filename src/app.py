@@ -20,7 +20,7 @@ engine = RiskEngine()
 
 
 @asynccontextmanager
-async def lifespan() -> AsyncIterator[None]:
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Launch the risk engine on startup, cancel it on shutdown."""
     logger.info("Starting risk engine background task")
     task = asyncio.create_task(engine.run())
