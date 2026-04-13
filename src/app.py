@@ -19,16 +19,8 @@ logger = logging.getLogger(__name__)
 engine = RiskEngine()
 
 
-def create_app() -> FastAPI:
-    app = FastAPI(title="Finalto Risk Dashboard", lifespan=lifespan)
-    app.include_router(router)
-    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
-    set_book(engine.book)
-    return app
-
-
 @asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+async def lifespan() -> AsyncIterator[None]:
     """Launch the risk engine on startup, cancel it on shutdown."""
     logger.info("Starting risk engine background task")
     task = asyncio.create_task(engine.run())
@@ -36,3 +28,17 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     task.cancel()
     with suppress(asyncio.CancelledError):
         await task
+
+
+def register_routes(app: FastAPI):
+    """Register all routes with the FastAPI app."""
+    app.include_router(router)
+
+
+def create_app() -> FastAPI:
+    """Create the FastAPI app and register routes."""
+    app = FastAPI(title="Finalto Risk Dashboard", lifespan=lifespan)
+    register_routes(app)
+    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+    set_book(engine.book)
+    return app
