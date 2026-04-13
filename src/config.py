@@ -69,9 +69,3 @@ SECONDS_PER_TRADING_YEAR: float = TRADING_DAYS_PER_YEAR * TRADING_HOURS_PER_DAY 
 PRICE_TICK_INTERVAL_S: float = 1.0  # 1 second between price ticks (1 Hz)
 DASHBOARD_PUSH_INTERVAL_S: float = 1.0  # dashboard refresh rate (1 Hz)
 MAX_TRADE_FEED_LENGTH: int = 200  # keep last N trades in the live feed
-
-# ---------------------------------------------------------------------------
-# Server
-# ---------------------------------------------------------------------------
-HOST: str = "127.0.0.1"
-PORT: int = 8000
