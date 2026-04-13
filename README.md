@@ -6,7 +6,6 @@ data, client trading activity, and live book risk metrics in a browser UI.
 ## Quick Start
 
 ```bash
-make install
 make run
 ```
 
@@ -15,13 +14,12 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000).
 ### Prerequisites
 
 - Python 3.12+
-- [uv](https://docs.astral.sh/uv/)
+- `make`
+- `curl` or `wget` if `uv` is not already installed
 
-Install `uv` if needed:
-
-```bash
-curl -LsSf https://astral.sh/uv/install.sh | sh
-```
+`make run` bootstraps `uv` when needed, installs dependencies, and starts the
+dashboard. Use `make install` only when you want to set up dependencies without
+starting the server.
 
 ## What It Does
 
@@ -115,11 +113,12 @@ does not need to process every generated quote or trade.
 ## Development
 
 ```bash
-make install    # install dependencies via uv
-make test       # run the pytest suite
-make coverage   # run pytest with coverage reports
-make lint       # run ruff checks
-make format     # format and auto-fix lint issues
+make install    # bootstrap uv if needed and install dependencies
+make run        # install dependencies and start the dashboard
+make test       # install dependencies and run the pytest suite
+make coverage   # install dependencies and run pytest with coverage reports
+make lint       # install dependencies and run ruff checks
+make format     # install dependencies and auto-fix lint issues
 make clean      # remove local caches and generated coverage output
 ```
 
